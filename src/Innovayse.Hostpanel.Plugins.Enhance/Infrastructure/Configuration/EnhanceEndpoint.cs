@@ -1,0 +1,143 @@
+using System.Net.Http.Headers;
+using Hostpanel.Sdk.Plugins.Provisioning;
+using Innovayse.Hostpanel.Plugins.Enhance.Domain;
+using Innovayse.Hostpanel.Plugins.Enhance.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.Enhance.Domain.Exceptions;
+
+namespace Innovayse.Hostpanel.Plugins.Enhance.Infrastructure.Configuration;
+
+/// <summary>
+/// Where one Enhance panel answers and the credentials its requests are signed with, read from the server record the
+/// host saved. The server's user name holds the identifier of the organisation whose customers the plugin manages, and
+/// its API token holds the access token. The token is a secret: it is kept private and printed nowhere.
+/// </summary>
+public sealed class EnhanceEndpoint
+{
+    /// <summary>
+    /// The authentication scheme of the access token.
+    /// </summary>
+    private const string BearerScheme = "Bearer";
+
+    /// <summary>
+    /// The path below the panel's address where the API answers.
+    /// </summary>
+    private const string ApiPath = "api/";
+
+    /// <summary>
+    /// The access token of the organisation.
+    /// </summary>
+    private readonly string _token;
+
+    /// <summary>
+    /// Initializes the endpoint.
+    /// </summary>
+    /// <param name="panelAddress">
+    /// The address of the panel.
+    /// </param>
+    /// <param name="organisationId">
+    /// The identifier of the organisation whose customers the plugin manages.
+    /// </param>
+    /// <param name="token">
+    /// The access token. Secret.
+    /// </param>
+    private EnhanceEndpoint(Uri panelAddress, Guid organisationId, string token)
+    {
+        PanelAddress = panelAddress;
+        ApiRoot = new Uri(panelAddress, ApiPath);
+        OrganisationId = organisationId;
+        _token = token;
+    }
+
+    /// <summary>
+    /// Gets the address of the panel: scheme, host and, when the server record has one, the port.
+    /// </summary>
+    public Uri PanelAddress { get; }
+
+    /// <summary>
+    /// Gets the address every API path is relative to.
+    /// </summary>
+    public Uri ApiRoot { get; }
+
+    /// <summary>
+    /// Gets the identifier of the organisation whose customers the plugin manages.
+    /// </summary>
+    public Guid OrganisationId { get; }
+
+    /// <summary>
+    /// Reads the saved server record.
+    /// </summary>
+    /// <param name="server">
+    /// The server the host saved.
+    /// </param>
+    /// <returns>
+    /// The endpoint, when the record holds a usable token, organisation and address.
+    /// </returns>
+    /// <exception cref="EnhanceServerSettingException">
+    /// The token is missing or unusable, the user name is not an organisation identifier, or the host name or the port
+    /// cannot name a panel. Nothing is sent.
+    /// </exception>
+    public static EnhanceEndpoint Create(PanelServerConnection server)
+    {
+        var token = server.ApiToken;
+        if (!EnhanceText.IsSendable(token, EnhanceLimits.TokenMaxLength) || token.Any(char.IsWhiteSpace))
+        {
+            throw new EnhanceServerSettingException(EnhanceServerSetting.Token);
+        }
+
+        if (!EnhanceReference.TryParse(server.Username, out var organisation))
+        {
+            throw new EnhanceServerSettingException(EnhanceServerSetting.Organisation);
+        }
+
+        return new EnhanceEndpoint(PanelAddressOf(server), organisation, token);
+    }
+
+    /// <summary>
+    /// Builds the authorization header of a request.
+    /// </summary>
+    /// <returns>
+    /// A bearer header holding the access token; set it on one request and let it go.
+    /// </returns>
+    public AuthenticationHeaderValue Authorization()
+    {
+        return new AuthenticationHeaderValue(BearerScheme, _token);
+    }
+
+    /// <summary>
+    /// Prints the address of the panel, never the token.
+    /// </summary>
+    /// <returns>
+    /// The address of the panel.
+    /// </returns>
+    public override string ToString()
+    {
+        return PanelAddress.ToString();
+    }
+
+    /// <summary>
+    /// Builds the address of the panel from the host name, the port and the SSL setting of the server record.
+    /// </summary>
+    /// <param name="server">
+    /// The server the host saved.
+    /// </param>
+    /// <returns>
+    /// The address, https when the server's SSL setting is on and http otherwise.
+    /// </returns>
+    /// <exception cref="EnhanceServerSettingException">
+    /// The host name is not a host name or an address, or the port is outside the range of TCP ports.
+    /// </exception>
+    private static Uri PanelAddressOf(PanelServerConnection server)
+    {
+        var host = server.Hostname;
+        var hostKind = Uri.CheckHostName(host);
+        var usableHost = EnhanceText.IsSendable(host, EnhanceLimits.DomainMaxLength)
+            && hostKind is UriHostNameType.Dns or UriHostNameType.IPv4 or UriHostNameType.IPv6;
+        if (!usableHost || server.Port is < EnhanceLimits.PortMin or > EnhanceLimits.PortMax)
+        {
+            throw new EnhanceServerSettingException(EnhanceServerSetting.Address);
+        }
+
+        var scheme = server.UseSsl ? Uri.UriSchemeHttps : Uri.UriSchemeHttp;
+        return new UriBuilder(scheme, host, server.Port ?? -1).Uri;
+    }
+}
