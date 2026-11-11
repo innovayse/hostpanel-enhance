@@ -12,6 +12,11 @@ public static class EnhanceReference
     private const string GuidFormat = "D";
 
     /// <summary>
+    /// The length of a reference: the parser also accepts surrounding white space, which a reference never has.
+    /// </summary>
+    private const int ReferenceLength = 36;
+
+    /// <summary>
     /// Reads the reference the host stored.
     /// </summary>
     /// <param name="reference">
@@ -26,7 +31,8 @@ public static class EnhanceReference
     /// </returns>
     public static bool TryParse(string? reference, out Guid id)
     {
-        if (Guid.TryParseExact(reference, GuidFormat, out id) && id != Guid.Empty)
+        if (reference?.Length == ReferenceLength && Guid.TryParseExact(reference, GuidFormat, out id)
+            && id != Guid.Empty)
         {
             return true;
         }
