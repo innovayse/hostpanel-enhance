@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using Hostpanel.Sdk.Plugins.Enums;
 using Innovayse.Hostpanel.Plugins.Enhance.Domain;
 using Innovayse.Hostpanel.Plugins.Enhance.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Enhance.Domain.Exceptions;
@@ -58,11 +59,8 @@ public sealed class EnhanceApiClientTests
     /// </returns>
     private EnhanceApiClient Client(string? token = FakeEnhancePanel.Token)
     {
-        return new EnhanceApiClient(
-            _transport,
-            EnhanceEndpoint.Create(ProviderHarness.Server(token)),
-            _clock,
-            _log);
+        var server = ProviderHarness.Server(token);
+        return new EnhanceApiClient(_transport, server, EnhanceEndpoint.Create(server), _clock, _log);
     }
 
     /// <summary>
@@ -76,11 +74,9 @@ public sealed class EnhanceApiClientTests
     /// </returns>
     private EnhanceApiClient ClientOn(HttpMessageHandler panel)
     {
+        var server = ProviderHarness.Server();
         return new EnhanceApiClient(
-            new FakePanelTransport(panel),
-            EnhanceEndpoint.Create(ProviderHarness.Server()),
-            _clock,
-            _log);
+            new FakePanelTransport(panel), server, EnhanceEndpoint.Create(server), _clock, _log);
     }
 
     /// <summary>
@@ -439,11 +435,9 @@ public sealed class EnhanceApiClientTests
     [Fact]
     public async Task Requests_NotFoundForTheOrganisation_IsAServerSetting()
     {
+        var server = ProviderHarness.Server(organisation: Guid.NewGuid().ToString());
         var unknown = new EnhanceApiClient(
-            _transport,
-            EnhanceEndpoint.Create(ProviderHarness.Server(organisation: Guid.NewGuid().ToString())),
-            _clock,
-            NullLogger.Instance);
+            _transport, server, EnhanceEndpoint.Create(server), _clock, NullLogger.Instance);
 
         var listing = await Assert.ThrowsAsync<EnhanceServerSettingException>(
             () => unknown.ListCustomersAsync(CancellationToken.None));
@@ -824,7 +818,7 @@ public sealed class EnhanceApiClientTests
         Assert.Equal(EnhanceFailureKind.TransportFailed, failure.Kind);
         Assert.Null(failure.InnerException);
         var line = Assert.Single(_log.Lines);
-        Assert.Contains(nameof(IOException), line, StringComparison.Ordinal);
+        Assert.Contains(nameof(PluginHttpFault.Transport), line, StringComparison.Ordinal);
         Assert.DoesNotContain("reset by the peer", line, StringComparison.Ordinal);
     }
 
@@ -844,7 +838,7 @@ public sealed class EnhanceApiClientTests
         Assert.Null(failure.InnerException);
         Assert.DoesNotContain(FakeEnhancePanel.Host, failure.Message, StringComparison.Ordinal);
         var line = Assert.Single(_log.Lines);
-        Assert.Contains(nameof(HttpRequestException), line, StringComparison.Ordinal);
+        Assert.Contains(nameof(PluginHttpFault.Transport), line, StringComparison.Ordinal);
         Assert.DoesNotContain(FakeEnhancePanel.Host, line, StringComparison.Ordinal);
     }
 
@@ -865,7 +859,7 @@ public sealed class EnhanceApiClientTests
         Assert.Contains("no HTTP status", failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(FakeEnhancePanel.Host, failure.Message, StringComparison.Ordinal);
         var line = Assert.Single(_log.Lines);
-        Assert.Contains(nameof(TaskCanceledException), line, StringComparison.Ordinal);
+        Assert.Contains(nameof(PluginHttpFault.TimedOut), line, StringComparison.Ordinal);
         Assert.DoesNotContain(FakeEnhancePanel.Host, line, StringComparison.Ordinal);
     }
 

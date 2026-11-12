@@ -90,9 +90,10 @@ internal sealed class ProviderHarness
             "192.0.2.10",
             null,
             true,
-            organisation,
             null,
-            token);
+            null,
+            token,
+            organisation);
     }
 
     /// <summary>

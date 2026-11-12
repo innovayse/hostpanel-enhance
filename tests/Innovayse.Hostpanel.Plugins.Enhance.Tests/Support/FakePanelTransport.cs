@@ -29,10 +29,22 @@ internal sealed class FakePanelTransport : IPanelTransport
     /// </summary>
     public int ClientsCreated { get; private set; }
 
+    /// <summary>
+    /// Gets the servers clients were asked for, in order.
+    /// </summary>
+    public List<PanelServerConnection> ServerClients { get; } = [];
+
     /// <inheritdoc/>
     public HttpClient CreateClient()
     {
         ClientsCreated++;
         return new HttpClient(_panel, disposeHandler: false);
+    }
+
+    /// <inheritdoc/>
+    public HttpClient CreateClient(PanelServerConnection server)
+    {
+        ServerClients.Add(server);
+        return CreateClient();
     }
 }

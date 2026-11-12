@@ -6,15 +6,29 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1]
+
 ### Added
 
+- The organisation identifier has its own field on the server form (`serverAccountIdLabel`, with texts in English,
+  Russian and Armenian) and is read from `PanelServerConnection.AccountId`. The user name field is no longer used, so a
+  server saved with the identifier in the user name is reported as not configured until the identifier is entered in the
+  new field. There is no fallback read.
+- The client is taken with `IPanelTransport.CreateClient(PanelServerConnection)`, so the operator's setting that accepts
+  a self signed certificate works for an Enhance server.
+- Tests run `PluginHttpContract.AssertRedirectIsNotFollowedAsync` and `PanelTransportContract` (self signed refused by
+  default, accepted for the allowed server only), and pin that the user name is not read as the organisation.
 - Tests pin the address of the sign in request (the organisation first, the member second), the acceptance of its `201`
   answer and the refusal of a sign in answer that is not a JSON string.
 
 ### Changed
 
-- The README records that `Hostpanel.Sdk` 3.7.0 makes its secret mask public, so the plugin's own `EnhanceSecretMask`
-  goes when the SDK pin moves to 3.7.0.
+- Built on `Hostpanel.Sdk` 3.7.0, and `minHostVersion` is 3.7.0.
+- Every call goes through `PluginHttp`: the send with a deadline, the bounded read of the answer, the check of the final
+  address and the wrapping of a connection fault replace the plugin's own copies. A fault arrives as `PluginHttpException`
+  and is turned into the plugin's `EnhanceProtocolException` in one place.
+- `EnhanceNewLogin` and `EnhanceNewLoginWire` print `SecretMask.Text`, and the plugin's own `EnhanceSecretMask` is
+  deleted.
 - The README separates what the Enhance API description says about `ownerId`, the sign in answer and paging (read from
   description version 12.26.3) from what stays an assumption until it is tried on a real panel: that `ownerId` is the
   membership identifier, and the shape of the sign in answer. The API offers no key to start a customer listing after,

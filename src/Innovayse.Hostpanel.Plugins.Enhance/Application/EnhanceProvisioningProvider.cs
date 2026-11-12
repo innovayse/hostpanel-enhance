@@ -22,7 +22,7 @@ namespace Innovayse.Hostpanel.Plugins.Enhance.Application;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The plugin signs in with an access token of the organisation whose customers it manages: the server's user name
+/// The plugin signs in with an access token of the organisation whose customers it manages: the server's account id
 /// holds the organisation identifier and its API token holds the access token. Every operation reads the state of the
 /// account first and acts only when the wanted state is not already there, so a repeat after a lost answer ends in the
 /// same state and answers <see cref="PanelOperationOutcome.AlreadyApplied"/>.
@@ -399,7 +399,7 @@ public sealed class EnhanceProvisioningProvider : ProvisioningProviderBase, IPro
     /// </exception>
     private IEnhanceApi ApiFor(PanelServerConnection server)
     {
-        return new EnhanceApiClient(_transport, EnhanceEndpoint.Create(server), _time, Logger);
+        return new EnhanceApiClient(_transport, server, EnhanceEndpoint.Create(server), _time, Logger);
     }
 
     /// <summary>

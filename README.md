@@ -9,7 +9,7 @@ separate .NET class library that references only the published `Hostpanel.Sdk` p
 `IProvisioningPanelPlugin`.
 
 - Plugin id: `enhance`, type `Provisioning`, capability `provisioningPanel`, server module `enhance`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.5.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -82,12 +82,14 @@ The plugin has no settings of its own. The server record in Hostpanel supplies e
 | Host name | The name the panel answers on; the address is built from it, so the certificate is checked against it. An IPv6 address is accepted. |
 | Port | The port of the panel. Empty means the default port of the scheme. |
 | Use SSL | HTTPS when on, plain HTTP when off. With it off the access token travels in clear text, so switch it off only on a network you trust. |
-| Username | The identifier (a UUID) of the organisation whose customers the plugin manages. See the note below. |
+| Organisation ID | The identifier (a UUID) of the organisation whose customers the plugin manages. The host shows this field for servers of this plugin, because the manifest sets `serverAccountIdLabel`, and passes the value as `PanelServerConnection.AccountId`. |
+| Username | Not used by this plugin. |
 | API token | An access token of that organisation. Secret. |
 
-The organisation identifier sits in the user name field only because `PanelServerConnection` of the SDK this plugin is built
-on (3.5.0) has no member for it. That is a need for SDK 3.7.0: a field of the server record for a panel specific
-identifier, after which the plugin reads it from there and the user name goes back to being a user name.
+The organisation identifier is read from `PanelServerConnection.AccountId`. A server saved with the identifier in the user
+name field (version 1.0.0) is reported as not configured until the identifier is entered in the Organisation ID field.
+A panel with a self signed certificate works when the operator turns on the server setting that accepts it: the plugin
+asks the transport for the client of the server, and the host trusts that one host name and port only.
 
 ## Credentials
 
@@ -172,13 +174,6 @@ The plugin is built to the SDK contract. As of the Hostpanel checkout this was w
 - The host has no `IPanelTransport` implementation registered.
 - `ProvisioningProviderFactory` and `ServerConnectionTester` do not look for plugin panels, and `ServerModule` is a fixed
   enum that is not mapped to the plugin's `serverModules` ids.
-- `PanelServerConnection` has no organisation member, so the organisation identifier is saved in the user name field (an
-  SDK 3.7.0 need, see Server fields).
-- `Hostpanel.Sdk` 3.5.0 keeps internal the text its records print in place of a secret, so the plugin holds a copy of
-  it, `EnhanceSecretMask`, for `EnhanceNewLogin` and `EnhanceNewLoginWire`. SDK 3.7.0 makes `SecretMask` public
-  (namespace `Hostpanel.Sdk.Plugins.Diagnostics`, `SecretMask.Text` is the same `***`). It is not on nuget.org yet, the
-  newest release being 3.6.0. When the pin moves to 3.7.0, `EnhanceSecretMask` is deleted and both records print
-  `SecretMask.Text`.
 - Enhance keeps one login per e-mail address, so a second service for a client whose address already has a login on the
   panel is refused (`Other`) until the host can name an existing login.
 

@@ -8,7 +8,7 @@ namespace Innovayse.Hostpanel.Plugins.Enhance.Infrastructure.Configuration;
 
 /// <summary>
 /// Where one Enhance panel answers and the credentials its requests are signed with, read from the server record the
-/// host saved. The server's user name holds the identifier of the organisation whose customers the plugin manages, and
+/// host saved. The server's account id holds the identifier of the organisation whose customers the plugin manages, and
 /// its API token holds the access token. The token is a secret: it is kept private and printed nowhere.
 /// </summary>
 public sealed class EnhanceEndpoint
@@ -73,7 +73,7 @@ public sealed class EnhanceEndpoint
     /// The endpoint, when the record holds a usable token, organisation and address.
     /// </returns>
     /// <exception cref="EnhanceServerSettingException">
-    /// The token is missing or unusable, the user name is not an organisation identifier, or the host name or the port
+    /// The token is missing or unusable, the account id is not an organisation identifier, or the host name or the port
     /// cannot name a panel. Nothing is sent.
     /// </exception>
     public static EnhanceEndpoint Create(PanelServerConnection server)
@@ -84,7 +84,7 @@ public sealed class EnhanceEndpoint
             throw new EnhanceServerSettingException(EnhanceServerSetting.Token);
         }
 
-        if (!EnhanceReference.TryParse(server.Username, out var organisation))
+        if (!EnhanceReference.TryParse(server.AccountId, out var organisation))
         {
             throw new EnhanceServerSettingException(EnhanceServerSetting.Organisation);
         }
