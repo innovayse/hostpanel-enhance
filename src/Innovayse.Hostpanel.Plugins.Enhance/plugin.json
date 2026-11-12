@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "enhance",
   "name": "Enhance",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Innovayse",
   "description": "Hosting accounts on Enhance panels: create, suspend, terminate, change plan, sign in, usage.",
   "type": "Provisioning",
@@ -24,5 +24,17 @@
   ],
   "serverModules": [
     "enhance"
-  ]
+  ],
+  "serverAccountIdLabel": "server.accountId",
+  "locales": {
+    "en": {
+      "server.accountId": "Organisation ID"
+    },
+    "ru": {
+      "server.accountId": "ID организации"
+    },
+    "hy": {
+      "server.accountId": "Կազմակերպության ID"
+    }
+  }
 }

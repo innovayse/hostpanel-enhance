@@ -119,9 +119,10 @@ public sealed class EnhanceConnectionTests
                 null,
                 port,
                 true,
-                FakeEnhancePanel.OrganisationText,
                 null,
-                FakeEnhancePanel.Token);
+                null,
+                FakeEnhancePanel.Token,
+                FakeEnhancePanel.OrganisationText);
 
             var result = await Harness.Provider.TestConnectionAsync(
                 new PanelTestConnectionContext(server),

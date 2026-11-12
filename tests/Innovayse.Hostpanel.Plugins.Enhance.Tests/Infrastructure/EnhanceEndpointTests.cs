@@ -39,7 +39,8 @@ public sealed class EnhanceEndpointTests
         string? token = FakeEnhancePanel.Token,
         string? organisation = FakeEnhancePanel.OrganisationText)
     {
-        return new PanelServerConnection(7, "server-one", host, "192.0.2.10", port, useSsl, organisation, null, token);
+        return new PanelServerConnection(
+            7, "server-one", host, "192.0.2.10", port, useSsl, null, null, token, organisation);
     }
 
     /// <summary>
@@ -148,6 +149,19 @@ public sealed class EnhanceEndpointTests
 
             Assert.Equal(EnhanceServerSetting.Organisation, failure.Setting);
         }
+    }
+
+    /// <summary>
+    /// The user name keeps its own meaning: an organisation identifier saved there is not read as the organisation.
+    /// </summary>
+    [Fact]
+    public void Create_OrganisationInTheUserName_IsNotRead()
+    {
+        var server = Record(organisation: null) with { Username = FakeEnhancePanel.OrganisationText };
+
+        var failure = Assert.Throws<EnhanceServerSettingException>(() => EnhanceEndpoint.Create(server));
+
+        Assert.Equal(EnhanceServerSetting.Organisation, failure.Setting);
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Diagnostics;
 
 namespace Innovayse.Hostpanel.Plugins.Enhance.Domain;
 
@@ -30,7 +31,7 @@ public sealed record EnhanceNewLogin(string Email, string DisplayName, string Pa
     {
         builder.Append("Email = ").Append(Email);
         builder.Append(", DisplayName = ").Append(DisplayName);
-        builder.Append(", Password = ").Append(EnhanceSecretMask.Text);
+        builder.Append(", Password = ").Append(SecretMask.Text);
         return true;
     }
 }
