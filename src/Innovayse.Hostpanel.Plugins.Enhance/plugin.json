@@ -1,0 +1,28 @@
+{
+  "manifestVersion": 2,
+  "id": "enhance",
+  "name": "Enhance",
+  "version": "1.0.0",
+  "author": "Innovayse",
+  "description": "Hosting accounts on Enhance panels: create, suspend, terminate, change plan, sign in, usage.",
+  "type": "Provisioning",
+  "category": "Hosting / Provisioning",
+  "color": "#00bed9",
+  "tags": ["hosting", "provisioning", "control-panel", "enhance"],
+  "icon": "assets/icon.svg",
+  "entryPoint": "Innovayse.Hostpanel.Plugins.Enhance.Application.EnhanceProvisioningProvider",
+  "sdkVersion": "1.0",
+  "license": "Proprietary",
+  "minHostVersion": "0.4.0",
+  "permissions": [],
+  "documentationUrl": "https://github.com/innovayse/hostpanel-enhance#readme",
+  "supportUrl": "https://github.com/innovayse/hostpanel-enhance/issues",
+  "showInIntegrations": true,
+  "integrationsCategory": "Provisioning",
+  "capabilities": [
+    "provisioningPanel"
+  ],
+  "serverModules": [
+    "enhance"
+  ]
+}
