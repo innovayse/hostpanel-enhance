@@ -7,9 +7,6 @@ namespace Innovayse.Hostpanel.Plugins.Enhance.Domain;
 /// The identifier of the membership.
 /// </param>
 /// <param name="LoginId">
-/// The identifier of the login behind the membership.
+/// The identifier of the login behind the membership, which is how the member the plugin made is told from any other.
 /// </param>
-/// <param name="IsOwner">
-/// Whether the member is the owner of the organisation, the member the client signs in as.
-/// </param>
-public sealed record EnhanceMember(Guid Id, Guid LoginId, bool IsOwner);
+public sealed record EnhanceMember(Guid Id, Guid LoginId);

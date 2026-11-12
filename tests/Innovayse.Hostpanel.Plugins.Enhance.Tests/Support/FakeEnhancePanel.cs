@@ -146,7 +146,7 @@ internal sealed class FakeEnhancePanel : HttpMessageHandler
         var customer = new FakeCustomer { Name = name, Suspended = suspended };
         if (parts.HasFlag(FakeParts.Member))
         {
-            var login = new FakeLogin { Email = name + "@example.test", CustomerId = customer.Id };
+            var login = new FakeLogin { Email = LoginEmailOf(name), CustomerId = customer.Id };
             _logins.Add(login);
             var role = parts.HasFlag(FakeParts.Owner) ? "Owner" : "SuperAdmin";
             customer.Members.Add(new FakeMember { LoginId = login.Id, Roles = [role] });
@@ -165,6 +165,20 @@ internal sealed class FakeEnhancePanel : HttpMessageHandler
 
         Customers.Add(customer);
         return customer;
+    }
+
+    /// <summary>
+    /// Gives the e-mail address of the login that <see cref="AddCustomer"/> makes for a customer.
+    /// </summary>
+    /// <param name="name">
+    /// The name of the customer.
+    /// </param>
+    /// <returns>
+    /// The address.
+    /// </returns>
+    public static string LoginEmailOf(string name)
+    {
+        return name + "@example.test";
     }
 
     /// <summary>
@@ -215,7 +229,8 @@ internal sealed class FakeEnhancePanel : HttpMessageHandler
     }
 
     /// <summary>
-    /// Answers a request from the state and records it.
+    /// Answers a request from the state and records it, and attaches the request to the answer as the real handler
+    /// does.
     /// </summary>
     /// <param name="request">
     /// The request.
@@ -227,6 +242,27 @@ internal sealed class FakeEnhancePanel : HttpMessageHandler
     /// The panel's answer.
     /// </returns>
     protected override async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
+    {
+        var response = await AnswerAsync(request, cancellationToken);
+        response.RequestMessage = request;
+        return response;
+    }
+
+    /// <summary>
+    /// Answers a request from the state and records it.
+    /// </summary>
+    /// <param name="request">
+    /// The request.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancellation token.
+    /// </param>
+    /// <returns>
+    /// The panel's answer.
+    /// </returns>
+    private async Task<HttpResponseMessage> AnswerAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
@@ -414,6 +450,7 @@ internal sealed class FakeEnhancePanel : HttpMessageHandler
             name = customer.Name,
             status = customer.Deleted ? "deleted" : "active",
             suspendedBy = customer.Suspended ? OrganisationId : (Guid?)null,
+            ownerId = customer.Members.FirstOrDefault(member => member.Roles.Contains("Owner"))?.Id,
         };
     }
 
@@ -880,7 +917,7 @@ internal sealed class FakeEnhancePanel : HttpMessageHandler
     {
         if (Customers.SelectMany(other => other.Websites).Any(website => website.Domain == domain))
         {
-            return Reply(HttpStatusCode.Conflict, string.Empty);
+            return Reply(HttpStatusCode.BadRequest, string.Empty);
         }
 
         var created = new FakeWebsite { Domain = domain };

@@ -5,6 +5,7 @@ using Innovayse.Hostpanel.Plugins.Enhance.Application;
 using Innovayse.Hostpanel.Plugins.Enhance.Tests.Support;
 using Innovayse.Hostpanel.Plugins.Enhance.Tests.Support.Enums;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.Enhance.Tests.Application;
 
@@ -39,7 +40,7 @@ public sealed class EnhanceConnectionTests
             new ConfigurationBuilder().Build(),
             log,
             new FakePanelTransport(panel),
-            new ManualTimeProvider(ProviderHarness.Now));
+            new FakeTimeProvider(ProviderHarness.Now));
     }
 
     /// <summary>
@@ -154,6 +155,28 @@ public sealed class EnhanceConnectionTests
     }
 
     /// <summary>
+    /// A customer count the panel refuses with a bad request is an answer that is not its API's, so the panel is
+    /// unreachable; and a refusal the API does not list for the count is unreachable too, not an exception.
+    /// </summary>
+    [Fact]
+    public async Task TestConnection_CountRefusedWithABadRequestOrAnUnlistedStatus_IsUnreachable()
+    {
+        Harness.Panel.Failures[FakeRoute.CustomersList] = HttpStatusCode.BadRequest;
+
+        var badRequest = await Harness.Provider.TestConnectionAsync(
+            new PanelTestConnectionContext(ProviderHarness.Server()),
+            CancellationToken.None);
+        Harness.Panel.Failures[FakeRoute.CustomersList] = HttpStatusCode.Conflict;
+        var unlisted = await Harness.Provider.TestConnectionAsync(
+            new PanelTestConnectionContext(ProviderHarness.Server()),
+            CancellationToken.None);
+
+        Assert.Equal(PanelConnectionOutcome.Unreachable, badRequest.Outcome);
+        Assert.Equal(PanelConnectionOutcome.Unreachable, unlisted.Outcome);
+        Assert.Null(badRequest.AccountCount);
+    }
+
+    /// <summary>
     /// An organisation the panel does not know is a server record that is not configured for that panel.
     /// </summary>
     [Fact]
@@ -178,6 +201,8 @@ public sealed class EnhanceConnectionTests
         var panels = new HttpMessageHandler[]
         {
             ScriptedPanel.Unreachable(),
+            ScriptedPanel.HeadersNeverArrive(),
+            ScriptedPanel.Streaming(new ScriptedBodyStream(long.MaxValue, stallAtEnd: false), null),
             ScriptedPanel.Answering(HttpStatusCode.InternalServerError, string.Empty),
             ScriptedPanel.Answering(HttpStatusCode.TooManyRequests, string.Empty),
             ScriptedPanel.Answering(HttpStatusCode.OK, "<html>login</html>"),

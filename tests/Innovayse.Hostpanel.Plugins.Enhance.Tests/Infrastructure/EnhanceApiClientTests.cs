@@ -9,6 +9,7 @@ using Innovayse.Hostpanel.Plugins.Enhance.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Enhance.Tests.Support;
 using Innovayse.Hostpanel.Plugins.Enhance.Tests.Support.Enums;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.Enhance.Tests.Infrastructure;
 
@@ -27,6 +28,16 @@ public sealed class EnhanceApiClientTests
     /// The transport the client creates its HTTP clients from.
     /// </summary>
     private readonly FakePanelTransport _transport;
+
+    /// <summary>
+    /// The clock the client's body deadline runs on; a test moves it to make the deadline pass.
+    /// </summary>
+    private readonly FakeTimeProvider _clock = new();
+
+    /// <summary>
+    /// Collects the log lines the client writes.
+    /// </summary>
+    private readonly RecordingLogger<EnhanceApiClient> _log = new();
 
     /// <summary>
     /// Initializes the test with a transport that talks to the fake panel.
@@ -50,7 +61,8 @@ public sealed class EnhanceApiClientTests
         return new EnhanceApiClient(
             _transport,
             EnhanceEndpoint.Create(ProviderHarness.Server(token)),
-            NullLogger.Instance);
+            _clock,
+            _log);
     }
 
     /// <summary>
@@ -62,12 +74,13 @@ public sealed class EnhanceApiClientTests
     /// <returns>
     /// The client.
     /// </returns>
-    private static EnhanceApiClient ClientOn(HttpMessageHandler panel)
+    private EnhanceApiClient ClientOn(HttpMessageHandler panel)
     {
         return new EnhanceApiClient(
             new FakePanelTransport(panel),
             EnhanceEndpoint.Create(ProviderHarness.Server()),
-            NullLogger.Instance);
+            _clock,
+            _log);
     }
 
     /// <summary>
@@ -124,7 +137,7 @@ public sealed class EnhanceApiClientTests
     }
 
     /// <summary>
-    /// Every request is sent on a client of its own, so the size limit can be set before it is used.
+    /// Every request is sent on a client of its own, which the transport creates.
     /// </summary>
     [Fact]
     public async Task Requests_EachUsesItsOwnClientFromTheTransport()
@@ -340,21 +353,13 @@ public sealed class EnhanceApiClientTests
     }
 
     /// <summary>
-    /// A final refusal comes back as its status: bad input, no permission, a missing or an existing object, an input
-    /// that cannot be processed.
+    /// A refusal the API lists for the request comes back as its status: bad input, no permission, a missing object.
     /// </summary>
     [Fact]
     public async Task Requests_FinalRefusals_ComeBackAsStatuses()
     {
         var customer = _panel.AddCustomer("acme01");
-        var statuses = new[]
-        {
-            HttpStatusCode.BadRequest,
-            HttpStatusCode.Forbidden,
-            HttpStatusCode.NotFound,
-            HttpStatusCode.Conflict,
-            HttpStatusCode.UnprocessableEntity,
-        };
+        var statuses = new[] { HttpStatusCode.BadRequest, HttpStatusCode.Forbidden, HttpStatusCode.NotFound };
 
         foreach (var status in statuses)
         {
@@ -365,6 +370,35 @@ public sealed class EnhanceApiClientTests
             Assert.False(reply.TryGetValue(out _));
             Assert.Equal(status, reply.Status);
         }
+    }
+
+    /// <summary>
+    /// A status the API does not list for the request is not an outcome of it, even when it is one for another request:
+    /// a conflict for a read, the unprocessable entity that no request lists, and a not found for a request that lists
+    /// none. Each raises the protocol exception of the unexpected status kind.
+    /// </summary>
+    [Fact]
+    public async Task Requests_StatusTheApiDoesNotListForTheRequest_Throws()
+    {
+        var customer = _panel.AddCustomer("acme01");
+        _panel.Failures[FakeRoute.CustomerRead] = HttpStatusCode.Conflict;
+        var conflict = await Assert.ThrowsAsync<EnhanceProtocolException>(
+            () => Client().GetCustomerAsync(customer.Id, CancellationToken.None));
+        _panel.Failures[FakeRoute.CustomerRead] = HttpStatusCode.UnprocessableEntity;
+        var unprocessable = await Assert.ThrowsAsync<EnhanceProtocolException>(
+            () => Client().GetCustomerAsync(customer.Id, CancellationToken.None));
+        _panel.Failures[FakeRoute.LoginsList] = HttpStatusCode.NotFound;
+        var logins = await Assert.ThrowsAsync<EnhanceProtocolException>(
+            () => Client().FindLoginAsync(customer.Id, "owner@example.test", CancellationToken.None));
+        _panel.Failures[FakeRoute.Version] = HttpStatusCode.Forbidden;
+        var version = await Assert.ThrowsAsync<EnhanceProtocolException>(
+            () => Client().GetVersionAsync(CancellationToken.None));
+
+        Assert.All(
+            new[] { conflict, unprocessable, logins, version },
+            failure => Assert.Equal(EnhanceFailureKind.UnexpectedStatus, failure.Kind));
+        Assert.Contains("409", conflict.Message, StringComparison.Ordinal);
+        Assert.Contains("422", unprocessable.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -391,6 +425,7 @@ public sealed class EnhanceApiClientTests
             var failure = await Assert.ThrowsAsync<EnhanceProtocolException>(
                 () => client.GetCustomerAsync(Guid.NewGuid(), CancellationToken.None));
 
+            Assert.Equal(EnhanceFailureKind.UnexpectedStatus, failure.Kind);
             Assert.Contains("CustomerRead", failure.Message, StringComparison.Ordinal);
             Assert.Contains(((int)status).ToString(), failure.Message, StringComparison.Ordinal);
             Assert.DoesNotContain("panel-body-marker", failure.Message, StringComparison.Ordinal);
@@ -407,6 +442,7 @@ public sealed class EnhanceApiClientTests
         var unknown = new EnhanceApiClient(
             _transport,
             EnhanceEndpoint.Create(ProviderHarness.Server(organisation: Guid.NewGuid().ToString())),
+            _clock,
             NullLogger.Instance);
 
         var listing = await Assert.ThrowsAsync<EnhanceServerSettingException>(
@@ -446,6 +482,7 @@ public sealed class EnhanceApiClientTests
             var failure = await Assert.ThrowsAsync<EnhanceProtocolException>(
                 () => client.GetCustomerAsync(Guid.NewGuid(), CancellationToken.None));
 
+            Assert.Equal(EnhanceFailureKind.MalformedAnswer, failure.Kind);
             Assert.DoesNotContain("panel-body-marker", failure.Message, StringComparison.Ordinal);
         }
     }
@@ -464,8 +501,8 @@ public sealed class EnhanceApiClientTests
     }
 
     /// <summary>
-    /// The sign in link is returned when it is an https address on the panel, and the plugin raises anything else
-    /// without repeating it.
+    /// The sign in link is returned when it is an https address on the panel (host and port), and the plugin raises
+    /// anything else without repeating it.
     /// </summary>
     [Fact]
     public async Task CreateLoginLinkAsync_AcceptsOnlyAnHttpsAddressOnThePanel()
@@ -478,6 +515,7 @@ public sealed class EnhanceApiClientTests
             "https://evil.example.test/otp?key=" + FakeEnhancePanel.OneTimeKey,
             "http://" + FakeEnhancePanel.Host + "/otp?key=" + FakeEnhancePanel.OneTimeKey,
             "https://admin:pass@" + FakeEnhancePanel.Host + "/otp?key=" + FakeEnhancePanel.OneTimeKey,
+            "https://" + FakeEnhancePanel.Host + ":8443/otp?key=" + FakeEnhancePanel.OneTimeKey,
             "otp?key=" + FakeEnhancePanel.OneTimeKey,
         };
 
@@ -490,6 +528,7 @@ public sealed class EnhanceApiClientTests
             var failure = await Assert.ThrowsAsync<EnhanceProtocolException>(
                 () => Client().CreateLoginLinkAsync(customer.Id, member.Id, CancellationToken.None));
 
+            Assert.Equal(EnhanceFailureKind.UnsafeLink, failure.Kind);
             Assert.DoesNotContain(FakeEnhancePanel.OneTimeKey, failure.Message, StringComparison.Ordinal);
         }
     }
@@ -551,7 +590,12 @@ public sealed class EnhanceApiClientTests
         Assert.Contains("\"roles\":[\"SuperAdmin\"]", _panel.Requests[0].Body, StringComparison.Ordinal);
         Assert.True(EnhanceStatuses.Succeeded(owner));
         Assert.True(listed.TryGetValue(out var members));
-        Assert.True(Assert.Single(members).IsOwner);
+        var listedMember = Assert.Single(members);
+        Assert.Equal(memberId, listedMember.Id);
+        Assert.Equal(login.Id, listedMember.LoginId);
+        var read = await Client().GetCustomerAsync(customer.Id, CancellationToken.None);
+        Assert.True(read.TryGetValue(out var owned));
+        Assert.Equal(memberId, owned.OwnerId);
     }
 
     /// <summary>
@@ -617,33 +661,35 @@ public sealed class EnhanceApiClientTests
     }
 
     /// <summary>
-    /// An answer one byte over the limit is not read: the call fails.
+    /// An answer one byte over the limit is not read to the end: the call fails with the too large kind.
     /// </summary>
     [Fact]
-    public async Task Read_AnswerOneByteOverTheLimit_Fails()
+    public async Task Read_AnswerOneByteOverTheLimit_ThrowsTooLarge()
     {
         var body = VersionPaddedTo(EnhanceApiClient.MaxResponseBytes + 1);
         var client = ClientOn(ScriptedPanel.Answering(HttpStatusCode.OK, body));
 
-        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetVersionAsync(CancellationToken.None));
+        var failure = await Assert.ThrowsAsync<EnhanceProtocolException>(
+            () => client.GetVersionAsync(CancellationToken.None));
+
+        Assert.Equal(EnhanceFailureKind.TooLarge, failure.Kind);
     }
 
     /// <summary>
-    /// An answer that announces a length over the limit and never delivers it is refused at once, without waiting for
-    /// the body.
+    /// An answer that announces a length over the limit is refused before a single byte of its body is read: the
+    /// tracked stream counts no read, and the one that would stall would hang the test if it were touched.
     /// </summary>
     [Fact]
     public async Task Read_AnnouncedLengthOverTheLimit_IsRefusedWithoutReadingTheBody()
     {
-        var panel = new ScriptedPanel(
-            (_, _) =>
-            {
-                var content = new StreamContent(Stream.Null);
-                content.Headers.ContentLength = EnhanceApiClient.MaxResponseBytes + 1000;
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
-            });
+        var body = new ScriptedBodyStream(0, stallAtEnd: true);
+        var client = ClientOn(ScriptedPanel.Streaming(body, EnhanceApiClient.MaxResponseBytes + 1));
 
-        await Assert.ThrowsAsync<HttpRequestException>(() => ClientOn(panel).GetVersionAsync(CancellationToken.None));
+        var failure = await Assert.ThrowsAsync<EnhanceProtocolException>(
+            () => client.GetVersionAsync(CancellationToken.None));
+
+        Assert.Equal(EnhanceFailureKind.TooLarge, failure.Kind);
+        Assert.Equal(0, body.ReadCalls);
     }
 
     /// <summary>
@@ -652,17 +698,184 @@ public sealed class EnhanceApiClientTests
     [Fact]
     public async Task Read_StreamThatNeverEnds_IsCutOffAtTheLimit()
     {
-        var panel = new ScriptedPanel(
-            (_, _) => Task.FromResult(StreamedContent.Answer(new StreamedContent(null, false))));
+        var body = new ScriptedBodyStream(long.MaxValue, stallAtEnd: false);
+        var client = ClientOn(ScriptedPanel.Streaming(body, null));
 
-        var client = ClientOn(panel);
+        var failure = await Assert.ThrowsAsync<EnhanceProtocolException>(
+            () => client.GetVersionAsync(CancellationToken.None));
 
-        await Assert.ThrowsAsync<HttpRequestException>(
-            () => client.GetVersionAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(60)));
+        Assert.Equal(EnhanceFailureKind.TooLarge, failure.Kind);
     }
 
     /// <summary>
-    /// A call that is cancelled while the panel has not answered throws a cancellation.
+    /// A body that stops arriving is cut off when the body deadline passes on the injected clock, and the failure is
+    /// the timed out kind, not a bare cancellation. No real time passes.
+    /// </summary>
+    [Fact]
+    public async Task Read_BodyThatStopsArriving_ThrowsTimedOutWhenTheDeadlinePasses()
+    {
+        var body = new ScriptedBodyStream(0, stallAtEnd: true);
+        var call = ClientOn(ScriptedPanel.Streaming(body, null)).GetVersionAsync(CancellationToken.None);
+        await body.Stalled;
+
+        _clock.Advance(EnhanceApiClient.BodyTimeout + TimeSpan.FromSeconds(1));
+
+        var failure = await Assert.ThrowsAsync<EnhanceProtocolException>(() => call);
+        Assert.Equal(EnhanceFailureKind.TimedOut, failure.Kind);
+        Assert.Null(failure.InnerException);
+    }
+
+    /// <summary>
+    /// The body deadline does not fire early: a body that is still arriving just before it is not cut off.
+    /// </summary>
+    [Fact]
+    public async Task Read_BodyBeforeTheDeadline_KeepsWaiting()
+    {
+        var body = new ScriptedBodyStream(0, stallAtEnd: true);
+        var call = ClientOn(ScriptedPanel.Streaming(body, null)).GetVersionAsync(CancellationToken.None);
+        await body.Stalled;
+
+        _clock.Advance(EnhanceApiClient.BodyTimeout - TimeSpan.FromSeconds(1));
+
+        Assert.False(call.IsCompleted);
+        _clock.Advance(TimeSpan.FromSeconds(2));
+        await Assert.ThrowsAsync<EnhanceProtocolException>(() => call);
+    }
+
+    /// <summary>
+    /// A caller that cancels while the body stalls gets the cancellation back, not a timed out failure: the deadline is
+    /// only blamed when it is the deadline that fired.
+    /// </summary>
+    [Fact]
+    public async Task Read_CallerCancelsWhileTheBodyStalls_ThrowsCancellation()
+    {
+        using var source = new CancellationTokenSource();
+        var body = new ScriptedBodyStream(0, stallAtEnd: true);
+        var call = ClientOn(ScriptedPanel.Streaming(body, null)).GetVersionAsync(source.Token);
+        await body.Stalled;
+
+        await source.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+    }
+
+    /// <summary>
+    /// A connection that breaks in the middle of the body is a transport failure, not a raw <see cref="IOException"/>,
+    /// and the failure keeps neither the fault nor its text; only the fault's type is logged.
+    /// </summary>
+    [Fact]
+    public async Task Read_ConnectionBreaksInTheMiddleOfTheBody_ThrowsTransportFailed()
+    {
+        var body = new ScriptedBodyStream(10, stallAtEnd: false, breakAtEnd: true);
+        var client = ClientOn(ScriptedPanel.Streaming(body, null));
+
+        var failure = await Assert.ThrowsAsync<EnhanceProtocolException>(
+            () => client.GetVersionAsync(CancellationToken.None));
+
+        Assert.Equal(EnhanceFailureKind.TransportFailed, failure.Kind);
+        Assert.Null(failure.InnerException);
+        var line = Assert.Single(_log.Lines);
+        Assert.Contains(nameof(IOException), line, StringComparison.Ordinal);
+        Assert.DoesNotContain("reset by the peer", line, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A panel that cannot be reached surfaces as a transport failure with no inner exception, because the outcome is
+    /// unknown and the transport's own text can name the address. Only the request and the fault's type are logged.
+    /// </summary>
+    [Fact]
+    public async Task Requests_PanelOffline_ThrowTransportFailedWithoutTheFault()
+    {
+        var client = ClientOn(ScriptedPanel.Unreachable());
+
+        var failure = await Assert.ThrowsAsync<EnhanceProtocolException>(
+            () => client.GetVersionAsync(CancellationToken.None));
+
+        Assert.Equal(EnhanceFailureKind.TransportFailed, failure.Kind);
+        Assert.Null(failure.InnerException);
+        Assert.DoesNotContain(FakeEnhancePanel.Host, failure.Message, StringComparison.Ordinal);
+        var line = Assert.Single(_log.Lines);
+        Assert.Contains(nameof(HttpRequestException), line, StringComparison.Ordinal);
+        Assert.DoesNotContain(FakeEnhancePanel.Host, line, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A panel that does not send its headers in time, when the caller has not cancelled, is a timed out failure with
+    /// no status and no inner exception, not a bare cancellation.
+    /// </summary>
+    [Fact]
+    public async Task Requests_HeadersThatNeverArrive_ThrowTimedOutWithoutTheFault()
+    {
+        var client = ClientOn(ScriptedPanel.HeadersNeverArrive());
+
+        var failure = await Assert.ThrowsAsync<EnhanceProtocolException>(
+            () => client.GetVersionAsync(CancellationToken.None));
+
+        Assert.Equal(EnhanceFailureKind.TimedOut, failure.Kind);
+        Assert.Null(failure.InnerException);
+        Assert.Contains("no HTTP status", failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(FakeEnhancePanel.Host, failure.Message, StringComparison.Ordinal);
+        var line = Assert.Single(_log.Lines);
+        Assert.Contains(nameof(TaskCanceledException), line, StringComparison.Ordinal);
+        Assert.DoesNotContain(FakeEnhancePanel.Host, line, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// An answer that comes from another host, another port or another scheme, as after a redirect, is refused before
+    /// its body is read, whatever status it carries.
+    /// </summary>
+    /// <param name="address">
+    /// The address the answer claims to come from.
+    /// </param>
+    [Theory]
+    [InlineData("https://other.example.test/api/version")]
+    [InlineData("https://enhance.example.test:8443/api/version")]
+    [InlineData("http://enhance.example.test/api/version")]
+    public async Task Requests_AnswerFromAnotherAddress_ThrowUnexpectedHostWithoutReadingTheBody(string address)
+    {
+        var body = new ScriptedBodyStream(0, stallAtEnd: true);
+        var panel = ScriptedPanel.Streaming(body, null);
+        panel.AnswerFromAddress = new Uri(address);
+
+        var failure = await Assert.ThrowsAsync<EnhanceProtocolException>(
+            () => ClientOn(panel).GetVersionAsync(CancellationToken.None));
+
+        Assert.Equal(EnhanceFailureKind.UnexpectedHost, failure.Kind);
+        Assert.Equal(0, body.ReadCalls);
+    }
+
+    /// <summary>
+    /// An answer that names no request cannot be tied to the panel, so it is refused.
+    /// </summary>
+    [Fact]
+    public async Task Requests_AnswerWithNoRequest_ThrowUnexpectedHost()
+    {
+        var panel = ScriptedPanel.Answering(HttpStatusCode.OK, "\"1.0.0\"");
+        panel.OmitAnsweredRequest = true;
+
+        var failure = await Assert.ThrowsAsync<EnhanceProtocolException>(
+            () => ClientOn(panel).GetVersionAsync(CancellationToken.None));
+
+        Assert.Equal(EnhanceFailureKind.UnexpectedHost, failure.Kind);
+    }
+
+    /// <summary>
+    /// The same host written in another case is the same address.
+    /// </summary>
+    [Fact]
+    public async Task Requests_AnswerFromTheSameAddressInAnotherCase_IsRead()
+    {
+        var panel = ScriptedPanel.Answering(HttpStatusCode.OK, "\"1.0.0\"");
+        panel.AnswerFromAddress = new Uri("https://ENHANCE.example.test/api/other");
+
+        var version = await ClientOn(panel).GetVersionAsync(CancellationToken.None);
+
+        Assert.True(version.TryGetValue(out var text));
+        Assert.Equal("1.0.0", text);
+    }
+
+    /// <summary>
+    /// A call that is cancelled while the panel has not answered throws a cancellation, not a timed out failure.
     /// </summary>
     [Fact]
     public async Task Requests_CancelledWhileWaitingForTheAnswer_ThrowACancellation()
@@ -677,24 +890,6 @@ public sealed class EnhanceApiClientTests
             });
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ClientOn(panel).GetVersionAsync(source.Token));
-    }
-
-    /// <summary>
-    /// A call that is cancelled while the body is being read throws a cancellation too, instead of waiting for a body
-    /// that stalls.
-    /// </summary>
-    [Fact]
-    public async Task Requests_CancelledWhileReadingTheBody_ThrowACancellation()
-    {
-        using var source = new CancellationTokenSource();
-        var content = new StreamedContent(1024, true);
-        var panel = new ScriptedPanel((_, _) => Task.FromResult(StreamedContent.Answer(content)));
-
-        var call = ClientOn(panel).GetVersionAsync(source.Token);
-        await content.Started.WaitAsync(TimeSpan.FromSeconds(30));
-        await source.CancelAsync();
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call.WaitAsync(TimeSpan.FromSeconds(30)));
     }
 
     /// <summary>

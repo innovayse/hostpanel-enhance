@@ -6,9 +6,6 @@ namespace Innovayse.Hostpanel.Plugins.Enhance.Domain;
 /// <param name="Id">
 /// The identifier of the subscription.
 /// </param>
-/// <param name="PlanId">
-/// The identifier of the plan the customer is subscribed to.
-/// </param>
 /// <param name="PlanName">
 /// The name of that plan, exactly as the panel holds it.
 /// </param>
@@ -20,7 +17,6 @@ namespace Innovayse.Hostpanel.Plugins.Enhance.Domain;
 /// </param>
 public sealed record EnhanceSubscription(
     int Id,
-    int PlanId,
     string PlanName,
     long? DiskUsedBytes,
     long? DiskLimitBytes);

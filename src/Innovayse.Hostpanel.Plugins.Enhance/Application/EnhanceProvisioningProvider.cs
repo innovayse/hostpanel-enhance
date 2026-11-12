@@ -243,19 +243,13 @@ public sealed class EnhanceProvisioningProvider : ProvisioningProviderBase, IPro
             PanelSsoResult.NotFound(),
             async (api, customer) =>
             {
-                var listed = await api.ListMembersAsync(customer.Id, ct);
-                if (!listed.TryGetValue(out var members))
-                {
-                    return PanelSsoResult.Refused(EnhanceRefusals.ForOther(listed.Status));
-                }
-
-                var owner = members.FirstOrDefault(member => member.IsOwner);
-                if (owner is null)
+                // The panel's record of the organisation names its owner, so no member is picked by guessing.
+                if (customer.OwnerId is not { } ownerId)
                 {
                     return PanelSsoResult.Refused(PanelRefusalReason.Other);
                 }
 
-                var link = await api.CreateLoginLinkAsync(customer.Id, owner.Id, ct);
+                var link = await api.CreateLoginLinkAsync(customer.Id, ownerId, ct);
                 return link.TryGetValue(out var url)
                     ? PanelSsoResult.Issued(url)
                     : PanelSsoResult.Refused(EnhanceRefusals.ForOther(link.Status));
@@ -314,10 +308,7 @@ public sealed class EnhanceProvisioningProvider : ProvisioningProviderBase, IPro
                     "Connection test of server {ServerId} was refused with HTTP {Status}.",
                     context.Server.ServerId,
                     (int)count.Status);
-                return PanelConnectionTestResult.Failed(
-                    count.Status == HttpStatusCode.Forbidden
-                        ? PanelConnectionOutcome.AuthenticationFailed
-                        : PanelConnectionOutcome.Unreachable);
+                return PanelConnectionTestResult.Failed(OutcomeOfRefusedCount(count.Status));
             }
 
             var version = await api.GetVersionAsync(ct);
@@ -327,28 +318,33 @@ public sealed class EnhanceProvisioningProvider : ProvisioningProviderBase, IPro
         {
             // Nothing was sent: the server record lacks the token or the organisation, or its address cannot be
             // reached.
-            return PanelConnectionTestResult.Failed(
-                exception.Setting == EnhanceServerSetting.Address
-                    ? PanelConnectionOutcome.Unreachable
-                    : PanelConnectionOutcome.NotConfigured);
+            return PanelConnectionTestResult.Failed(OutcomeOfSetting(exception.Setting));
         }
         catch (EnhanceAccessRejectedException)
         {
             return PanelConnectionTestResult.Failed(PanelConnectionOutcome.AuthenticationFailed);
         }
-        catch (Exception exception) when (!ct.IsCancellationRequested)
+        catch (EnhanceProtocolException exception)
         {
             // Finding out that the panel cannot be reached is this operation's purpose, so it answers instead of
-            // throwing. Only the exception type is logged: its text could name the address that was refused.
+            // throwing. Only the failure kind is logged: no panel text and no address.
             Logger.LogWarning(
-                "Connection test of server {ServerId} failed ({ErrorType}).",
+                "Connection test of server {ServerId} failed ({Kind}).",
                 context.Server.ServerId,
-                exception.GetType().Name);
+                exception.Kind);
             return PanelConnectionTestResult.Failed(PanelConnectionOutcome.Unreachable);
         }
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// The panel's customer listing cannot start after a key: it takes an offset and a limit only. The plugin therefore
+    /// reads the whole listing of the organisation (at most <c>EnhanceApiClient.MaxPages</c> pages of
+    /// <c>EnhanceApiClient.PageSize</c> customers; a longer listing is raised as a failure, never cut short), orders
+    /// it by reference and cuts the page after the cursor from that. The cursor is the reference of the last account
+    /// of the previous page, so the listing stays complete and free of repeats even when accounts are created or
+    /// removed between two pages; the price is that every page costs a read of the whole listing.
+    /// </remarks>
     public async Task<PanelAccountListResult> ListAccountsAsync(PanelListAccountsContext context, CancellationToken ct)
     {
         var api = ApiFor(context.Server);
@@ -358,9 +354,6 @@ public sealed class EnhanceProvisioningProvider : ProvisioningProviderBase, IPro
             return PanelAccountListResult.Refused(EnhanceRefusals.ForOther(listed.Status));
         }
 
-        // The cursor is the reference of the last account of the previous page, and the accounts are ordered by their
-        // reference, so the listing stays complete and free of repeats even when accounts are created or removed
-        // between two pages.
         var window = customers
             .Select(customer => (Customer: customer, Key: EnhanceReference.Format(customer.Id)))
             .Where(entry => context.Cursor is null || string.CompareOrdinal(entry.Key, context.Cursor) > 0)
@@ -405,7 +398,56 @@ public sealed class EnhanceProvisioningProvider : ProvisioningProviderBase, IPro
     /// </exception>
     private IEnhanceApi ApiFor(PanelServerConnection server)
     {
-        return new EnhanceApiClient(_transport, EnhanceEndpoint.Create(server), Logger);
+        return new EnhanceApiClient(_transport, EnhanceEndpoint.Create(server), _time, Logger);
+    }
+
+    /// <summary>
+    /// Decides what a refused customer count says about the connection.
+    /// </summary>
+    /// <param name="status">
+    /// The status the panel refused the count with.
+    /// </param>
+    /// <returns>
+    /// <see cref="PanelConnectionOutcome.AuthenticationFailed"/> for HTTP 403, a token the panel knows but that may not
+    /// list customers; <see cref="PanelConnectionOutcome.Unreachable"/> for HTTP 400, which the panel answers to a
+    /// request its API does not take.
+    /// </returns>
+    /// <exception cref="EnhanceProtocolException">
+    /// The status is none of those the API documents as a refusal of the request.
+    /// </exception>
+    private static PanelConnectionOutcome OutcomeOfRefusedCount(HttpStatusCode status)
+    {
+        return status switch
+        {
+            HttpStatusCode.Forbidden => PanelConnectionOutcome.AuthenticationFailed,
+            HttpStatusCode.BadRequest => PanelConnectionOutcome.Unreachable,
+            _ => throw new EnhanceProtocolException(
+                EnhanceFailureKind.UnexpectedStatus,
+                $"The count of customers was refused with HTTP {(int)status}."),
+        };
+    }
+
+    /// <summary>
+    /// Decides what a server setting that cannot be used says about the connection.
+    /// </summary>
+    /// <param name="setting">
+    /// The setting that cannot be used.
+    /// </param>
+    /// <returns>
+    /// <see cref="PanelConnectionOutcome.Unreachable"/> for an address that cannot name a panel,
+    /// <see cref="PanelConnectionOutcome.NotConfigured"/> for a missing token or organisation.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The setting is not one the plugin defines.
+    /// </exception>
+    private static PanelConnectionOutcome OutcomeOfSetting(EnhanceServerSetting setting)
+    {
+        return setting switch
+        {
+            EnhanceServerSetting.Address => PanelConnectionOutcome.Unreachable,
+            EnhanceServerSetting.Token or EnhanceServerSetting.Organisation => PanelConnectionOutcome.NotConfigured,
+            _ => throw new ArgumentOutOfRangeException(nameof(setting), setting, "Unknown server setting."),
+        };
     }
 
     /// <summary>

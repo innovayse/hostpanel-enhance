@@ -62,13 +62,14 @@ public sealed class EnhanceRefusalsTests
     }
 
     /// <summary>
-    /// A plan that is gone is an unknown package, and a domain the panel already hosts is an invalid domain.
+    /// A plan that is gone is an unknown package; a conflict is no refusal the API lists for a website, so it names no
+    /// reason of its own.
     /// </summary>
     [Fact]
-    public void NotFoundAndConflict_NameThePlanAndTheDomain()
+    public void NotFound_NamesThePlan_AndAWebsiteConflictIsNoReason()
     {
         Assert.Equal(PanelRefusalReason.PackageUnknown, EnhanceRefusals.ForSubscription(HttpStatusCode.NotFound));
         Assert.Equal(PanelRefusalReason.PackageUnknown, EnhanceRefusals.ForPlanChange(HttpStatusCode.NotFound));
-        Assert.Equal(PanelRefusalReason.DomainInvalid, EnhanceRefusals.ForWebsite(HttpStatusCode.Conflict));
+        Assert.Equal(PanelRefusalReason.Other, EnhanceRefusals.ForWebsite(HttpStatusCode.Conflict));
     }
 }

@@ -1,4 +1,5 @@
 using Innovayse.Hostpanel.Plugins.Enhance.Domain;
+using Innovayse.Hostpanel.Plugins.Enhance.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Enhance.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Enhance.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Enhance.Infrastructure.Dtos;
@@ -31,7 +32,7 @@ internal static class EnhanceWireMapper
         }
 
         var suspended = wire.Status == EnhanceWireNames.StatusSuspended || wire.SuspendedBy is not null;
-        return new EnhanceCustomer(wire.Id, wire.Name, suspended);
+        return new EnhanceCustomer(wire.Id, wire.Name, suspended, wire.OwnerId);
     }
 
     /// <summary>
@@ -45,8 +46,7 @@ internal static class EnhanceWireMapper
     /// </returns>
     public static EnhanceMember ToMember(EnhanceMemberWire wire)
     {
-        var owner = wire.Roles.Contains(EnhanceWireNames.RoleOwner, StringComparer.Ordinal);
-        return new EnhanceMember(wire.Id, wire.LoginId, owner);
+        return new EnhanceMember(wire.Id, wire.LoginId);
     }
 
     /// <summary>
@@ -86,7 +86,6 @@ internal static class EnhanceWireMapper
             resource => string.Equals(resource.Name, EnhanceWireNames.ResourceDiskSpace, StringComparison.Ordinal));
         return new EnhanceSubscription(
             wire.Id,
-            wire.PlanId,
             wire.PlanName,
             EnhanceMegabytes.ToBytes(disk?.Usage),
             EnhanceMegabytes.ToBytes(disk?.Total));
@@ -129,7 +128,9 @@ internal static class EnhanceWireMapper
             EnhanceWireNames.StatusActive
                 or EnhanceWireNames.StatusSuspended
                 or EnhanceWireNames.StatusDisabled => false,
-            _ => throw new EnhanceProtocolException("The panel wrote an object status the plugin does not know."),
+            _ => throw new EnhanceProtocolException(
+                EnhanceFailureKind.MalformedAnswer,
+                "The panel wrote an object status the plugin does not know."),
         };
     }
 }

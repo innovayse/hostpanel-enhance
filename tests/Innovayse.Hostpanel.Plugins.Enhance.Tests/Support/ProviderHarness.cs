@@ -1,6 +1,7 @@
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.Enhance.Application;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.Enhance.Tests.Support;
 
@@ -33,11 +34,12 @@ internal sealed class ProviderHarness
         Panel = new FakeEnhancePanel();
         Transport = new FakePanelTransport(Panel);
         Log = new RecordingLogger<EnhanceProvisioningProvider>();
+        Clock = new FakeTimeProvider(Now);
         Provider = new EnhanceProvisioningProvider(
             new ConfigurationBuilder().Build(),
             Log,
             Transport,
-            new ManualTimeProvider(Now));
+            Clock);
     }
 
     /// <summary>
@@ -54,6 +56,11 @@ internal sealed class ProviderHarness
     /// Gets the logger the provider writes to.
     /// </summary>
     public RecordingLogger<EnhanceProvisioningProvider> Log { get; }
+
+    /// <summary>
+    /// Gets the clock the provider runs on; a test moves it to make a deadline pass.
+    /// </summary>
+    public FakeTimeProvider Clock { get; }
 
     /// <summary>
     /// Gets the provider under test.

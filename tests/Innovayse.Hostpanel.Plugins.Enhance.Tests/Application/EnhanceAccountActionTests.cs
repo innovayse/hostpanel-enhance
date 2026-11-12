@@ -150,10 +150,10 @@ public sealed class EnhanceAccountActionTests
     /// A suspend whose answer was an error although the panel did it is read again and answered as already done.
     /// </summary>
     [Fact]
-    public async Task Suspend_AnswerLostAsAConflict_RereadsTheStateAndIsAlreadyApplied()
+    public async Task Suspend_AnswerLostAsABadRequest_RereadsTheStateAndIsAlreadyApplied()
     {
         var customer = Harness.Panel.AddCustomer("acme01");
-        Harness.Panel.AppliedButAnswered[FakeRoute.CustomerSuspend] = HttpStatusCode.Conflict;
+        Harness.Panel.AppliedButAnswered[FakeRoute.CustomerSuspend] = HttpStatusCode.BadRequest;
 
         var result = await Harness.Provider.SuspendAccountAsync(Suspend(customer), CancellationToken.None);
 
@@ -283,7 +283,7 @@ public sealed class EnhanceAccountActionTests
         var denied = await Harness.Provider.TerminateAccountAsync(
             Terminate(customer.Id.ToString()),
             CancellationToken.None);
-        Harness.Panel.Failures[FakeRoute.CustomerDelete] = HttpStatusCode.Conflict;
+        Harness.Panel.Failures[FakeRoute.CustomerDelete] = HttpStatusCode.BadRequest;
 
         var other = await Harness.Provider.TerminateAccountAsync(
             Terminate(customer.Id.ToString()),
@@ -302,7 +302,7 @@ public sealed class EnhanceAccountActionTests
     public async Task Terminate_RefusedButTheAccountIsGone_IsAlreadyApplied()
     {
         var customer = Harness.Panel.AddCustomer("acme01");
-        Harness.Panel.AppliedButAnswered[FakeRoute.CustomerDelete] = HttpStatusCode.Conflict;
+        Harness.Panel.AppliedButAnswered[FakeRoute.CustomerDelete] = HttpStatusCode.BadRequest;
 
         var result = await Harness.Provider.TerminateAccountAsync(
             Terminate(customer.Id.ToString()),
@@ -388,10 +388,10 @@ public sealed class EnhanceAccountActionTests
     /// A change whose answer was an error although the panel did it is read again and answered as already done.
     /// </summary>
     [Fact]
-    public async Task ChangePackage_AnswerLostAsAConflict_RereadsThePlanAndIsAlreadyApplied()
+    public async Task ChangePackage_AnswerLostAsABadRequest_RereadsThePlanAndIsAlreadyApplied()
     {
         var customer = Harness.Panel.AddCustomer("acme01", plan: "starter");
-        Harness.Panel.AppliedButAnswered[FakeRoute.SubscriptionChange] = HttpStatusCode.Conflict;
+        Harness.Panel.AppliedButAnswered[FakeRoute.SubscriptionChange] = HttpStatusCode.BadRequest;
 
         var result = await Harness.Provider.ChangePackageAsync(Change(customer, "business"), CancellationToken.None);
 

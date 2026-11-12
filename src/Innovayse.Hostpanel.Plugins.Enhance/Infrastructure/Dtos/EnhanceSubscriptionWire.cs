@@ -11,11 +11,6 @@ internal sealed record EnhanceSubscriptionWire
     public required int Id { get; init; }
 
     /// <summary>
-    /// Gets the identifier of the plan.
-    /// </summary>
-    public required int PlanId { get; init; }
-
-    /// <summary>
     /// Gets the name of the plan.
     /// </summary>
     public required string PlanName { get; init; }

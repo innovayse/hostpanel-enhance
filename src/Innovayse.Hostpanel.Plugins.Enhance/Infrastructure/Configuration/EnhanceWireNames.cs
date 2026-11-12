@@ -26,11 +26,6 @@ internal static class EnhanceWireNames
     public const string StatusDeleted = "deleted";
 
     /// <summary>
-    /// The role of the member who owns an organisation.
-    /// </summary>
-    public const string RoleOwner = "Owner";
-
-    /// <summary>
     /// The role a member gets before it is made the owner.
     /// </summary>
     public const string RoleSuperAdmin = "SuperAdmin";

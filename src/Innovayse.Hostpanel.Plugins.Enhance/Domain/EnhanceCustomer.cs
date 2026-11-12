@@ -12,4 +12,8 @@ namespace Innovayse.Hostpanel.Plugins.Enhance.Domain;
 /// <param name="IsSuspended">
 /// Whether the organisation is suspended.
 /// </param>
-public sealed record EnhanceCustomer(Guid Id, string Name, bool IsSuspended);
+/// <param name="OwnerId">
+/// The identifier of the membership that owns the organisation, as the panel records it, or <see langword="null"/> when
+/// the organisation has no owner yet.
+/// </param>
+public sealed record EnhanceCustomer(Guid Id, string Name, bool IsSuspended, Guid? OwnerId);

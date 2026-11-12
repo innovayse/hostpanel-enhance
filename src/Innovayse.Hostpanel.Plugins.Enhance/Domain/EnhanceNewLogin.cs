@@ -18,11 +18,6 @@ namespace Innovayse.Hostpanel.Plugins.Enhance.Domain;
 public sealed record EnhanceNewLogin(string Email, string DisplayName, string Password)
 {
     /// <summary>
-    /// The text printed in place of the password.
-    /// </summary>
-    private const string Mask = "***";
-
-    /// <summary>
     /// Prints the record without its secret member, so the generated <c>ToString</c> never reveals it.
     /// </summary>
     /// <param name="builder">
@@ -35,7 +30,7 @@ public sealed record EnhanceNewLogin(string Email, string DisplayName, string Pa
     {
         builder.Append("Email = ").Append(Email);
         builder.Append(", DisplayName = ").Append(DisplayName);
-        builder.Append(", Password = ").Append(Mask);
+        builder.Append(", Password = ").Append(EnhanceSecretMask.Text);
         return true;
     }
 }

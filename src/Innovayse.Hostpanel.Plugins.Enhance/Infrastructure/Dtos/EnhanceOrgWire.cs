@@ -24,4 +24,9 @@ internal sealed record EnhanceOrgWire
     /// Gets the member who suspended the organisation, when it is suspended.
     /// </summary>
     public Guid? SuspendedBy { get; init; }
+
+    /// <summary>
+    /// Gets the identifier of the membership that owns the organisation, when it has an owner.
+    /// </summary>
+    public Guid? OwnerId { get; init; }
 }

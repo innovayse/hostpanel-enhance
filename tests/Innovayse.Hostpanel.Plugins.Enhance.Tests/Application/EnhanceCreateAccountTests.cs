@@ -84,6 +84,7 @@ public sealed class EnhanceCreateAccountTests
     public async Task Create_Repeated_AnswersAlreadyAppliedWithTheSameReferenceAndDomain()
     {
         var first = await Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None);
+        var membersListed = Harness.Panel.Count(FakeRoute.MembersList);
         var second = await Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.AlreadyApplied, second.Outcome);
@@ -93,6 +94,7 @@ public sealed class EnhanceCreateAccountTests
         Assert.Single(Harness.Panel.Logins);
         Assert.Equal(1, Harness.Panel.Count(FakeRoute.CustomerCreate));
         Assert.Equal(1, Harness.Panel.Count(FakeRoute.WebsiteCreate));
+        Assert.Equal(membersListed, Harness.Panel.Count(FakeRoute.MembersList));
     }
 
     /// <summary>
@@ -113,8 +115,9 @@ public sealed class EnhanceCreateAccountTests
         {
             var harness = new ProviderHarness();
             var customer = harness.Panel.AddCustomer("acme01", parts);
+            var context = ProviderHarness.Create(email: FakeEnhancePanel.LoginEmailOf("acme01"));
 
-            var result = await harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None);
+            var result = await harness.Provider.CreateAccountAsync(context, CancellationToken.None);
 
             Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
             Assert.Equal(customer.Id.ToString(), result.ProvisioningRef);
@@ -125,6 +128,26 @@ public sealed class EnhanceCreateAccountTests
             Assert.Single(customer.Websites);
             Assert.Single(harness.Panel.Logins);
         }
+    }
+
+    /// <summary>
+    /// A customer that has a member but no owner is finished with the member of the client's login, found by the login,
+    /// and never with whichever member happens to be listed first: the other member keeps its role.
+    /// </summary>
+    [Fact]
+    public async Task Create_ExistingMemberOfAnotherLogin_IsNotMadeTheOwnerByGuess()
+    {
+        var customer = Harness.Panel.AddCustomer("acme01", FakeParts.Member);
+        var bystander = Assert.Single(customer.Members);
+
+        var result = await Harness.Provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.AlreadyApplied, result.Outcome);
+        Assert.Equal(new[] { "SuperAdmin" }, bystander.Roles);
+        var owner = Assert.Single(customer.Members, member => member.Roles.Contains("Owner"));
+        Assert.NotEqual(bystander.Id, owner.Id);
+        var ownerLogin = Assert.Single(Harness.Panel.Logins, login => login.Id == owner.LoginId);
+        Assert.Equal(ProviderHarness.SampleEmail, ownerLogin.Email);
     }
 
     /// <summary>

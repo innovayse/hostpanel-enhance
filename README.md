@@ -23,19 +23,31 @@ its customer organisation.
 
 | Host operation | Enhance API | Notes |
 |---|---|---|
-| Create account | `GET customers?search=`, `GET plans`, `POST customers`, `POST logins?orgId=`, `GET orgs/{id}/logins`, `GET`/`POST members`, `PUT owner`, `GET`/`POST customers/{id}/subscriptions`, `GET`/`POST websites` | Every input is checked first (see below). The customer is looked up by its exact name, then each step reads what the panel already holds and does only what is missing: the owner, the subscription, the website. A repeat answers `AlreadyApplied` with the account's domain, and so does a repeat of a create that stopped half way, which it finishes. The plan is read only when it is needed, so a finished account stays finished when its plan has left the list, and an unknown plan for a new account is refused before anything is made. A create that is refused after this call made the customer removes it again. |
+| Create account | `GET customers?search=`, `GET plans`, `POST customers`, `POST logins?orgId=`, `GET orgs/{id}/logins`, `GET`/`POST members`, `PUT owner`, `GET`/`POST customers/{id}/subscriptions`, `GET`/`POST websites` | Every input is checked first (see below). The customer is looked up by its exact name, then each step reads what the panel already holds and does only what is missing: the owner, the subscription, the website. Whether the customer has an owner is read from the `ownerId` of its organisation record. When it has none, the client's login is found among the customer's logins by its e-mail address (or created), its membership is found by the login (or created) and that member is made the owner, so no member is picked by position. A repeat answers `AlreadyApplied` with the account's domain, and so does a repeat of a create that stopped half way, which it finishes. The plan is read only when it is needed, so a finished account stays finished when its plan has left the list, and an unknown plan for a new account is refused before anything is made. A create that is refused after this call made the customer removes it again. |
 | Suspend, unsuspend | `GET orgs/{id}`, `PATCH orgs/{id}` with `isSuspended` | The state is read first, an account already in the wanted state is `AlreadyApplied`, and a refusal is read again before it is answered. |
 | Terminate | `GET orgs/{id}`, `DELETE orgs/{id}?force=true` | An account that is gone, deleted or named by a reference that is not a UUID is `AlreadyApplied`. A refused delete of an account that is still there is `Refused`. The force switch removes the data; Enhance allows it to an owner, super administrator or support member of the platform organisation only, so any other token is refused as `AccessDenied`. |
 | Change package | `GET customers/{id}/subscriptions`, `GET plans`, `PATCH orgs/{id}/subscriptions/{subscription}` with `planId` | The plan is the one named exactly as the host sends it. An account already on it is `AlreadyApplied`, answered before the plan list is read. |
 | Change password | none | `NotSupported`. Enhance has no administrator operation that sets the password of a login: a login changes its own password with the current one, or recovers it by e-mail. |
-| Single sign on | `GET members`, `GET members/{id}/sso` | The link is Enhance's own one time sign in link for the owner of the account. The plugin hands on only an https address on the panel host and raises anything else. The link is a secret and is never logged. |
+| Single sign on | `GET orgs/{id}`, `GET members/{id}/sso` | The link is Enhance's own one time sign in link for the member named by the `ownerId` of the account's organisation record. The plugin hands on only an https address on the panel host and port and raises anything else. The link is a secret and is never logged. |
 | Usage | `GET customers/{id}/subscriptions`, `GET subscriptions/{id}/bandwidth` | Disk used and the disk quota from the `diskspace` resource of the subscription (megabytes, reported in bytes), and the traffic used this month in bytes. The traffic quota is not reported. |
 | Test connection | `GET customers?limit=1`, `GET version` | Never throws for a panel that cannot be reached. The account count is the total the panel reports for customers. |
-| List accounts | `GET customers`, `GET websites`, `GET customers/{id}/subscriptions` | Pages of 25 in reference order; the cursor is the reference of the last account of the page. Deleted customers are left out, and an account that vanished while it was read is skipped. |
+| List accounts | `GET customers`, `GET websites`, `GET customers/{id}/subscriptions` | Pages of 25 in reference order; the cursor is the reference of the last account of the page. Deleted customers are left out, and an account that vanished while it was read is skipped. The customer listing of Enhance takes an offset and a limit and cannot start after a key, so every page reads the whole listing of the organisation (up to 100 pages of 100 customers, and a longer listing is raised as a failure, never cut short) and cuts the page after the cursor from it. That keeps the listing complete and free of repeats while accounts come and go, at the price of one full read per page. |
 
 All calls go through the host's `IPanelTransport`; the plugin never creates its own `HttpClient`. Each request uses a
-client of its own with the response buffer limited to 4 MiB, so an answer that is larger, or a stream that never ends, is
-cut off. The access token is sent only in the authorization header, never in an address, a log line or an exception.
+client of its own, which is disposed after the call, and is sent so that the headers come back before the body is read:
+
+- An answer must come from the panel's own address (scheme, host and port, checked on the request the answer carries)
+  before its body is read or its status is trusted. A redirect to another host is refused, whatever it says.
+- An answer that announces more than 4 MiB is refused without reading a byte of its body, and one that does not announce
+  its length is read in counted pieces and cut off at 4 MiB.
+- The body must arrive within 60 seconds of its headers, on the clock the plugin was built with. The host's transport
+  bounds the wait for the headers.
+- A connection that fails or breaks, a wait that runs out without the caller cancelling, an answer from another address
+  and an answer that is too large are each raised as `EnhanceProtocolException` with a `Kind` (`TransportFailed`,
+  `TimedOut`, `UnexpectedHost`, `TooLarge`) and no inner exception, because the transport's own text can name the address.
+  A cancellation the caller asked for stays a cancellation.
+
+The access token is sent only in the authorization header, never in an address, a log line or an exception.
 
 ### Input checks
 
@@ -48,24 +60,68 @@ name, `Other`. A change of package checks the plan name the same way.
 ### Refusals and failures
 
 A refusal reason is chosen from the request that was refused and the HTTP status only, never from the panel's text, which
-may repeat what the caller sent. HTTP 403 is `AccessDenied` and means a valid token without the permission. HTTP 401 means
-the token is not accepted: the plugin raises `EnhanceAccessRejectedException`, and the connection test reports a failed
-authentication. A server record that cannot be used raises `EnhanceServerSettingException`: no token, an organisation
-that is not a UUID, an address that cannot name a panel, or an organisation the panel does not know. The connection test
-reports the first two and the last as not configured and the address as unreachable. HTTP 429, 5xx and any status the API
-does not use raise `EnhanceProtocolException`, so the host retries.
+may repeat what the caller sent. Only the statuses that the API description lists for a request are an outcome of it
+(`Infrastructure/EnhanceDocumentedRefusals.cs` holds the table, written from https://apidocs.enhance.com/): 400, 403 and
+404 for most requests, 409 as well for what creates a customer, a member or a subscription, 400, 403 and 409 for a login,
+403 and 404 for the member list, 403 only for the login list and the sign in link, 404 only for the plan list, and none
+for the version. HTTP 403 is `AccessDenied` and means a valid token without the permission. HTTP 401 means the token is not
+accepted: the plugin raises `EnhanceAccessRejectedException`, and the connection test reports a failed authentication. A
+server record that cannot be used raises `EnhanceServerSettingException`: no token, an organisation that is not a UUID, an
+address that cannot name a panel, or an organisation the panel does not know. The connection test reports the first two
+and the last as not configured and the address as unreachable. Every other status, among them 422, which the description
+never lists, 429, 5xx, a redirect, and a 409 for a request that does not list one, raises `EnhanceProtocolException` of
+the `UnexpectedStatus` kind, so the host retries. The connection test turns every `EnhanceProtocolException` into
+`Unreachable` and lets any other exception, a cancellation included, pass.
+
+## Server fields
+
+The plugin has no settings of its own. The server record in Hostpanel supplies everything:
+
+| Server field | Meaning for this plugin |
+|---|---|
+| Host name | The name the panel answers on; the address is built from it, so the certificate is checked against it. An IPv6 address is accepted. |
+| Port | The port of the panel. Empty means the default port of the scheme. |
+| Use SSL | HTTPS when on, plain HTTP when off. With it off the access token travels in clear text, so switch it off only on a network you trust. |
+| Username | The identifier (a UUID) of the organisation whose customers the plugin manages. See the note below. |
+| API token | An access token of that organisation. Secret. |
+
+The organisation identifier sits in the user name field only because `PanelServerConnection` of the SDK this plugin is built
+on (3.5.0) has no member for it. That is a need for SDK 3.7.0: a field of the server record for a panel specific
+identifier, after which the plugin reads it from there and the user name goes back to being a user name.
 
 ## Credentials
 
-The host server record supplies the **organisation identifier** (a UUID) in its user name and an **access token** of that
-organisation in its **API token**. Use the platform organisation, or a reseller organisation whose customers should be
-managed. The token must be allowed to create, read, suspend and delete customers, their logins and members, and to
-create subscriptions and websites. Leave the port empty for the default port of the scheme. Enhance is reached over HTTPS
-when the server's SSL setting is on. The API is called below `/api/` on the panel's host name.
+Use the platform organisation, or a reseller organisation whose customers should be managed. The token must be allowed to
+create, read, suspend and delete customers, their logins and members, and to create subscriptions and websites. The API is
+called below `/api/` on the panel's host name.
 
-## Settings
+## Install
 
-None. Everything the plugin needs arrives with the server.
+1. Download the signed ZIP from the plugin marketplace and check it against the `.sha256` file.
+2. Add the public key of the release to the host (`PluginSigning__OperatorKeys__0__KeyId` and
+   `PluginSigning__OperatorKeys__0__PublicKey`).
+3. In Hostpanel open Settings, Plugin Manager, Install Plugin and upload the ZIP. Restart from the banner.
+4. Open Integrations, enable the Enhance plugin, and add a server with the module Enhance.
+
+## Signing and release
+
+The package is signed with an Ed25519 key that belongs to Innovayse. The private key exists only as a secret of the
+protected `release` environment of this repository; it is never in the repository, in a log or on a branch workflow.
+[rules/plugin.md](rules/plugin.md) describes the steps: bump the version in the project file and in `plugin.json`, add a
+`CHANGELOG.md` section, merge to `main` with a green `ci.yml`, push the tag `vX.Y.Z`, and approve the `release`
+environment.
+
+## What was checked against the API description
+
+The tests run against a fake panel written from the OpenAPI description at https://apidocs.enhance.com/ (the file
+`spec/oas3-api.yaml`), not against a real one. These points were read from it:
+
+- The refusal statuses of each request (see above), and that no request lists 422.
+- `GET orgs/{id}` and the customer listing return `ownerId` (the membership that owns the organisation) and
+  `ownerLoginId` (its login). The plugin reads `ownerId`; it is the membership identifier that `PUT owner` takes and that
+  `GET members/{id}/sso` is addressed with.
+- `GET orgs/{id}/members/{member}/sso` answers `201` with the link as a JSON string.
+- `GET orgs/{id}/customers` takes `offset`, `limit`, `search`, `sortBy` and `sortOrder`, and no key to start after.
 
 ## Assumptions to verify against a real Enhance
 
@@ -88,8 +144,9 @@ one. Check these on a test panel before the first release:
   reported.
 - The sign in link answered by `GET members/{id}/sso` is an https address on the panel host. If Enhance signs members in on
   another host, the plugin raises it instead of handing it on.
-- The statuses 400, 403, 404, 409 and 422 are final refusals, and 401 is a rejected token. The meaning given to 400 and 404
-  for each request (for instance 400 for a login is a rejected password) is the plugin's own reading.
+- 401 is a rejected token for every request, although the description does not list it for all of them. The meaning given
+  to 400 and 404 for each request (for instance 400 for a login is a rejected password) is the plugin's own reading.
+- `ownerId` is the membership identifier and not a login identifier, as its use with `PUT owner` suggests.
 
 ## Gaps in the host
 
@@ -100,7 +157,8 @@ The plugin is built to the SDK contract. As of the Hostpanel checkout this was w
 - The host has no `IPanelTransport` implementation registered.
 - `ProvisioningProviderFactory` and `ServerConnectionTester` do not look for plugin panels, and `ServerModule` is a fixed
   enum that is not mapped to the plugin's `serverModules` ids.
-- `PanelServerConnection` has no organisation member, so the organisation identifier is saved in the user name field.
+- `PanelServerConnection` has no organisation member, so the organisation identifier is saved in the user name field (an
+  SDK 3.7.0 need, see Server fields).
 - Enhance keeps one login per e-mail address, so a second service for a client whose address already has a login on the
   panel is refused (`Other`) until the host can name an existing login.
 
@@ -110,6 +168,10 @@ The plugin is built to the SDK contract. As of the Hostpanel checkout this was w
 dotnet build -p:NuGetAudit=false
 dotnet test --no-build
 ```
+
+See `CONTRIBUTING.md` and `rules/`. In short: XML documentation on every type and member including private ones and
+tests, braces on every block, one type per file, closed value sets are enums, and a secret is never logged or put in an
+exception message.
 
 The marketplace pictures in `screenshots/` are rendered from the SVG sources in `design/`.
 

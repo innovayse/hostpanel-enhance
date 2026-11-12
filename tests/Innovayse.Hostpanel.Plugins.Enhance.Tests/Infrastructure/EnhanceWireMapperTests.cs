@@ -23,12 +23,22 @@ public sealed class EnhanceWireMapperTests
     /// <param name="suspendedBy">
     /// The member who suspended it, or <see langword="null"/>.
     /// </param>
+    /// <param name="ownerId">
+    /// The identifier of the membership that owns the organisation, or <see langword="null"/> for none.
+    /// </param>
     /// <returns>
     /// The organisation.
     /// </returns>
-    private static EnhanceOrgWire Org(string status, Guid? suspendedBy = null)
+    private static EnhanceOrgWire Org(string status, Guid? suspendedBy = null, Guid? ownerId = null)
     {
-        return new EnhanceOrgWire { Id = Sample, Name = "acme01", Status = status, SuspendedBy = suspendedBy };
+        return new EnhanceOrgWire
+        {
+            Id = Sample,
+            Name = "acme01",
+            Status = status,
+            SuspendedBy = suspendedBy,
+            OwnerId = ownerId,
+        };
     }
 
     /// <summary>
@@ -89,18 +99,35 @@ public sealed class EnhanceWireMapperTests
     }
 
     /// <summary>
-    /// A member is the owner exactly when the owner role is among its roles.
+    /// The owner the panel records on an organisation is kept on the customer, and an organisation without one has
+    /// none.
     /// </summary>
     [Fact]
-    public void ToMember_OwnerRole_MakesTheMemberTheOwner()
+    public void ToCustomer_RecordedOwner_IsKeptAndMissingOwnerIsNull()
     {
-        var owner = new EnhanceMemberWire { Id = Sample, LoginId = Guid.NewGuid(), Roles = ["SuperAdmin", "Owner"] };
-        var admin = new EnhanceMemberWire { Id = Sample, LoginId = Guid.NewGuid(), Roles = ["SuperAdmin"] };
-        var lower = new EnhanceMemberWire { Id = Sample, LoginId = Guid.NewGuid(), Roles = ["owner"] };
+        var owner = Guid.NewGuid();
 
-        Assert.True(EnhanceWireMapper.ToMember(owner).IsOwner);
-        Assert.False(EnhanceWireMapper.ToMember(admin).IsOwner);
-        Assert.False(EnhanceWireMapper.ToMember(lower).IsOwner);
+        var owned = EnhanceWireMapper.ToCustomer(Org("active", ownerId: owner));
+        var unowned = EnhanceWireMapper.ToCustomer(Org("active"));
+
+        Assert.NotNull(owned);
+        Assert.NotNull(unowned);
+        Assert.Equal(owner, owned.OwnerId);
+        Assert.Null(unowned.OwnerId);
+    }
+
+    /// <summary>
+    /// A member keeps the identifier of its membership and of the login behind it.
+    /// </summary>
+    [Fact]
+    public void ToMember_KeepsTheMembershipAndTheLogin()
+    {
+        var login = Guid.NewGuid();
+
+        var member = EnhanceWireMapper.ToMember(new EnhanceMemberWire { Id = Sample, LoginId = login });
+
+        Assert.Equal(Sample, member.Id);
+        Assert.Equal(login, member.LoginId);
     }
 
     /// <summary>
@@ -112,7 +139,6 @@ public sealed class EnhanceWireMapperTests
         var wire = new EnhanceSubscriptionWire
         {
             Id = 5,
-            PlanId = 2,
             PlanName = "business",
             Status = "active",
             Resources =
@@ -139,7 +165,6 @@ public sealed class EnhanceWireMapperTests
         var without = new EnhanceSubscriptionWire
         {
             Id = 5,
-            PlanId = 2,
             PlanName = "business",
             Status = "active",
             Resources = [],
@@ -147,7 +172,6 @@ public sealed class EnhanceWireMapperTests
         var unlimited = new EnhanceSubscriptionWire
         {
             Id = 6,
-            PlanId = 2,
             PlanName = "business",
             Status = "active",
             Resources = [new EnhanceResourceWire { Name = "diskspace", Usage = 7 }],
@@ -173,7 +197,6 @@ public sealed class EnhanceWireMapperTests
         var wire = new EnhanceSubscriptionWire
         {
             Id = 5,
-            PlanId = 2,
             PlanName = "business",
             Status = "deleted",
             Resources = [],

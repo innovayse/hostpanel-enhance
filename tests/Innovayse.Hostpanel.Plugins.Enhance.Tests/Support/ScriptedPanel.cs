@@ -4,7 +4,7 @@ namespace Innovayse.Hostpanel.Plugins.Enhance.Tests.Support;
 
 /// <summary>
 /// A panel whose every answer comes from a function the test supplies, for the failures the fake panel does not model:
-/// a refused connection, a stalled answer, a body of a size the test chooses.
+/// a refused connection, a stalled answer, a body of a size the test chooses, an answer from another address.
 /// </summary>
 internal sealed class ScriptedPanel : HttpMessageHandler
 {
@@ -25,6 +25,18 @@ internal sealed class ScriptedPanel : HttpMessageHandler
     }
 
     /// <summary>
+    /// Gets or sets the address every answer claims to come from, as after a redirect to another host, or
+    /// <see langword="null"/> to answer from the address the request was sent to.
+    /// </summary>
+    public Uri? AnswerFromAddress { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the answers carry no request at all, as a response that was built
+    /// without one.
+    /// </summary>
+    public bool OmitAnsweredRequest { get; set; }
+
+    /// <summary>
     /// Builds a panel that answers every request with one status and one body.
     /// </summary>
     /// <param name="status">
@@ -43,6 +55,29 @@ internal sealed class ScriptedPanel : HttpMessageHandler
     }
 
     /// <summary>
+    /// Builds a panel that answers every request with a body that is a stream.
+    /// </summary>
+    /// <param name="body">
+    /// The body.
+    /// </param>
+    /// <param name="declaredLength">
+    /// The length the answer declares in its <c>Content-Length</c> header, or <see langword="null"/> to declare none.
+    /// </param>
+    /// <returns>
+    /// The panel.
+    /// </returns>
+    public static ScriptedPanel Streaming(Stream body, long? declaredLength)
+    {
+        return new ScriptedPanel(
+            (_, _) =>
+            {
+                var content = new StreamContent(body);
+                content.Headers.ContentLength = declaredLength;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+            });
+    }
+
+    /// <summary>
     /// Builds a panel that cannot be reached: every request fails the way a refused connection does.
     /// </summary>
     /// <returns>
@@ -55,7 +90,20 @@ internal sealed class ScriptedPanel : HttpMessageHandler
     }
 
     /// <summary>
-    /// Answers a request with the test's function.
+    /// Builds a panel that never sends its headers: the client's own timeout cancels the wait, the way the host's
+    /// transport does, although the caller has not cancelled.
+    /// </summary>
+    /// <returns>
+    /// The panel.
+    /// </returns>
+    public static ScriptedPanel HeadersNeverArrive()
+    {
+        return new ScriptedPanel(
+            (_, _) => throw new TaskCanceledException("The request was cancelled by enhance.example.test."));
+    }
+
+    /// <summary>
+    /// Answers a request with the test's function and attaches the request to the answer, as the real handler does.
     /// </summary>
     /// <param name="request">
     /// The request.
@@ -66,10 +114,20 @@ internal sealed class ScriptedPanel : HttpMessageHandler
     /// <returns>
     /// The answer the function gives.
     /// </returns>
-    protected override Task<HttpResponseMessage> SendAsync(
+    protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
-        return _script(request, cancellationToken);
+        var response = await _script(request, cancellationToken);
+        if (AnswerFromAddress is { } other)
+        {
+            response.RequestMessage = new HttpRequestMessage(request.Method, other);
+        }
+        else if (!OmitAnsweredRequest)
+        {
+            response.RequestMessage = request;
+        }
+
+        return response;
     }
 }

@@ -94,13 +94,14 @@ internal static class EnhanceRefusals
     /// The status the panel refused with.
     /// </param>
     /// <returns>
-    /// The reason; the domain is the only input of the request, and a domain the panel already hosts is a conflict.
+    /// The reason; the domain is the only input of the request. The API lists no conflict for it, so a domain the panel
+    /// already hosts is the panel finding the input invalid.
     /// </returns>
     public static PanelRefusalReason ForWebsite(HttpStatusCode status)
     {
         return Shared(status) ?? status switch
         {
-            HttpStatusCode.BadRequest or HttpStatusCode.Conflict => PanelRefusalReason.DomainInvalid,
+            HttpStatusCode.BadRequest => PanelRefusalReason.DomainInvalid,
             _ => PanelRefusalReason.Other,
         };
     }

@@ -3,6 +3,7 @@ using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
 using Innovayse.Hostpanel.Plugins.Enhance.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Enhance.Domain;
+using Innovayse.Hostpanel.Plugins.Enhance.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Enhance.Domain.Exceptions;
 using Microsoft.Extensions.Logging;
 
@@ -47,9 +48,14 @@ internal sealed class EnhanceAccountCreation
     private bool _customerCreatedNow;
 
     /// <summary>
-    /// The identifier of the membership the create made for the client, set once it exists.
+    /// The identifier of the membership that owns the customer, when the panel's record of the customer names one.
     /// </summary>
-    private Guid _memberId;
+    private Guid? _ownerId;
+
+    /// <summary>
+    /// The identifier of the client's login, set once it is found or created.
+    /// </summary>
+    private Guid _loginId;
 
     /// <summary>
     /// The identifier of the subscription the website lives under, set once it is found or created.
@@ -146,6 +152,7 @@ internal sealed class EnhanceAccountCreation
         if (found.TryGetValue(out var existing))
         {
             _customerId = existing.Id;
+            _ownerId = existing.OwnerId;
             return null;
         }
 
@@ -194,11 +201,14 @@ internal sealed class EnhanceAccountCreation
         }
 
         _customerId = existing.Id;
+        _ownerId = existing.OwnerId;
         return null;
     }
 
     /// <summary>
-    /// Makes sure the customer has an owner: the member the client signs in as.
+    /// Makes sure the customer has an owner: the member the client signs in as. The panel's own record of the
+    /// organisation says whether it has one; when it has none, the client's login is made a member if it is not one
+    /// yet, and then the owner.
     /// </summary>
     /// <param name="ct">
     /// Cancellation token.
@@ -208,63 +218,69 @@ internal sealed class EnhanceAccountCreation
     /// </returns>
     private async Task<PanelRefusalReason?> EnsureOwnerAsync(CancellationToken ct)
     {
+        if (_ownerId is not null)
+        {
+            return null;
+        }
+
         var listed = await _api.ListMembersAsync(_customerId, ct);
         if (!listed.TryGetValue(out var members))
         {
             return EnhanceRefusals.ForOther(listed.Status);
         }
 
-        if (members.Any(member => member.IsOwner))
+        var refusal = await EnsureLoginAsync(ct);
+        if (refusal is not null)
         {
-            return null;
+            return refusal;
         }
 
-        // A member without the ownership is a create that stopped before the last step.
-        if (members.Count > 0)
+        // A member of the client's login without the ownership is a create that stopped before the last step.
+        var existing = members.FirstOrDefault(member => member.LoginId == _loginId);
+        if (existing is not null)
         {
-            return await SetOwnerAsync(members[0].Id, ct);
+            return await SetOwnerAsync(existing.Id, ct);
         }
 
-        var refusal = await CreateMemberAsync(ct);
-        return refusal ?? await SetOwnerAsync(_memberId, ct);
+        var made = await _api.CreateMemberAsync(_customerId, _loginId, ct);
+        return made.TryGetValue(out var memberId)
+            ? await SetOwnerAsync(memberId, ct)
+            : EnhanceRefusals.ForOther(made.Status);
     }
 
     /// <summary>
-    /// Makes the client's login a member of the customer, creating the login when the client has none yet. A login the
-    /// panel already holds for the address is one an earlier attempt of this create made before it stopped, so it is
-    /// found among the logins of the customer and reused.
+    /// Finds the client's login among the logins of the customer, or creates it. A login the panel already holds for
+    /// the address is one an earlier attempt of this create made before it stopped, so it is reused; an address the
+    /// panel already holds for another organisation is refused when the create is attempted.
     /// </summary>
     /// <param name="ct">
     /// Cancellation token.
     /// </param>
     /// <returns>
-    /// <see langword="null"/> when the membership exists afterwards, or the reason it cannot.
+    /// <see langword="null"/> when the login is known afterwards, or the reason it cannot be.
     /// </returns>
-    private async Task<PanelRefusalReason?> CreateMemberAsync(CancellationToken ct)
+    private async Task<PanelRefusalReason?> EnsureLoginAsync(CancellationToken ct)
     {
-        var login = await _api.CreateLoginAsync(_customerId, _login, ct);
-        if (!login.TryGetValue(out var loginId))
+        var found = await _api.FindLoginAsync(_customerId, _login.Email, ct);
+        if (found.TryGetValue(out var existing))
         {
-            if (login.Status != HttpStatusCode.Conflict)
-            {
-                return EnhanceRefusals.ForLogin(login.Status);
-            }
-
-            var existing = await _api.FindLoginAsync(_customerId, _login.Email, ct);
-            if (!existing.TryGetValue(out loginId))
-            {
-                return EnhanceRefusals.ForOther(existing.Status);
-            }
+            _loginId = existing;
+            return null;
         }
 
-        var member = await _api.CreateMemberAsync(_customerId, loginId, ct);
-        if (!member.TryGetValue(out var memberId))
+        if (found.Status != HttpStatusCode.NotFound)
         {
-            return EnhanceRefusals.ForOther(member.Status);
+            return EnhanceRefusals.ForOther(found.Status);
         }
 
-        _memberId = memberId;
-        return null;
+        var made = await _api.CreateLoginAsync(_customerId, _login, ct);
+        if (made.TryGetValue(out var loginId))
+        {
+            _loginId = loginId;
+            return null;
+        }
+
+        return EnhanceRefusals.ForLogin(made.Status);
     }
 
     /// <summary>
@@ -382,6 +398,7 @@ internal sealed class EnhanceAccountCreation
         if (!EnhanceStatuses.Succeeded(status) && status != HttpStatusCode.NotFound)
         {
             throw new EnhanceProtocolException(
+                EnhanceFailureKind.RollbackFailed,
                 "The account could not be removed after its create was refused, so its state on the panel is unknown.");
         }
     }

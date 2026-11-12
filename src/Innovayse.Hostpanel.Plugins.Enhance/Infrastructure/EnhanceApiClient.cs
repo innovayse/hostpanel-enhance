@@ -18,13 +18,16 @@ namespace Innovayse.Hostpanel.Plugins.Enhance.Infrastructure;
 /// <summary>
 /// Calls one Enhance panel's REST API over the clients the host's transport creates. Every request carries the access
 /// token in its authorization header and nothing else secret: no token, password or link is ever in an address, a log
-/// line or an exception message. Every answer is read into a buffer of bounded size, so a server that streams on cannot
-/// fill memory.
+/// line or an exception message. Every answer is checked before its body is read (it must come from the panel's own
+/// address and may not announce more than the limit), and its body is then read in counted pieces under a deadline, so
+/// a server that streams on, or stops sending, cannot fill memory or hold the call. A connection that fails, a wait
+/// that runs out and an answer that is too large are raised as typed failures without the transport's own exception.
 /// </summary>
 internal sealed class EnhanceApiClient : IEnhanceApi
 {
     /// <summary>
-    /// The most bytes of one answer the client reads: 4 MiB, far above a page of a hundred objects.
+    /// The most bytes of one answer the client reads: 4 MiB, far above a page of a hundred objects. An answer that
+    /// announces more is refused before its body is read, and one that sends more is cut off at the limit.
     /// </summary>
     public const long MaxResponseBytes = 4L * 1024 * 1024;
 
@@ -40,9 +43,20 @@ internal sealed class EnhanceApiClient : IEnhanceApi
     public const int MaxPages = 100;
 
     /// <summary>
+    /// How long reading the body of an answer may take, counted from the moment its headers arrived. The host's
+    /// transport bounds the wait for the headers; nothing else bounds a body that stops arriving.
+    /// </summary>
+    public static readonly TimeSpan BodyTimeout = TimeSpan.FromSeconds(60);
+
+    /// <summary>
     /// The media type of every request body and the one the plugin asks the panel to answer in.
     /// </summary>
     private const string JsonMediaType = "application/json";
+
+    /// <summary>
+    /// The size of the buffer an answer body is read through.
+    /// </summary>
+    private const int ReadChunkBytes = 81920;
 
     /// <summary>
     /// The host's transport, the only source of HTTP clients.
@@ -53,6 +67,11 @@ internal sealed class EnhanceApiClient : IEnhanceApi
     /// Where the server answers and the credentials the requests are signed with.
     /// </summary>
     private readonly EnhanceEndpoint _endpoint;
+
+    /// <summary>
+    /// The clock the body deadline runs on.
+    /// </summary>
+    private readonly TimeProvider _timeProvider;
 
     /// <summary>
     /// Structured logger; it never receives a credential, a name or a panel sentence.
@@ -68,13 +87,21 @@ internal sealed class EnhanceApiClient : IEnhanceApi
     /// <param name="endpoint">
     /// Where the server answers and the credentials to sign with.
     /// </param>
+    /// <param name="timeProvider">
+    /// The clock the body deadline runs on.
+    /// </param>
     /// <param name="logger">
     /// Structured logger.
     /// </param>
-    public EnhanceApiClient(IPanelTransport transport, EnhanceEndpoint endpoint, ILogger logger)
+    public EnhanceApiClient(
+        IPanelTransport transport,
+        EnhanceEndpoint endpoint,
+        TimeProvider timeProvider,
+        ILogger logger)
     {
         _transport = transport;
         _endpoint = endpoint;
+        _timeProvider = timeProvider;
         _logger = logger;
     }
 
@@ -266,7 +293,8 @@ internal sealed class EnhanceApiClient : IEnhanceApi
 
     /// <inheritdoc/>
     /// <exception cref="EnhanceProtocolException">
-    /// The answer is not an https address on the panel itself, which is the only kind of link the plugin hands on.
+    /// The answer is not an https address on the panel itself (same host and port), which is the only kind of link the
+    /// plugin hands on.
     /// </exception>
     public async Task<EnhanceReply<string>> CreateLoginLinkAsync(Guid customerId, Guid memberId, CancellationToken ct)
     {
@@ -285,11 +313,14 @@ internal sealed class EnhanceApiClient : IEnhanceApi
         var onPanel = Uri.TryCreate(link, UriKind.Absolute, out var address)
             && address.Scheme == Uri.UriSchemeHttps
             && string.IsNullOrEmpty(address.UserInfo)
-            && string.Equals(address.Host, _endpoint.PanelAddress.Host, StringComparison.OrdinalIgnoreCase);
+            && string.Equals(address.Host, _endpoint.PanelAddress.Host, StringComparison.OrdinalIgnoreCase)
+            && address.Port == _endpoint.PanelAddress.Port;
         if (!onPanel)
         {
-            throw new EnhanceProtocolException(
-                $"The answer to {call.Operation} is not an https address on the panel.");
+            throw Failure(
+                call.Operation,
+                EnhanceFailureKind.UnsafeLink,
+                "the link is not an https address on the panel");
         }
 
         return EnhanceReply<string>.Success(link, reply.Status);
@@ -432,10 +463,54 @@ internal sealed class EnhanceApiClient : IEnhanceApi
         }
         catch (JsonException)
         {
-            throw new EnhanceProtocolException($"The answer to {call.Operation} is not the JSON that was expected.");
+            // The body is not quoted: it may carry a name or a domain.
+            throw Failure(call.Operation, EnhanceFailureKind.MalformedAnswer, "the answer is not the expected JSON");
         }
 
-        return value ?? throw new EnhanceProtocolException($"The answer to {call.Operation} is empty.");
+        return value ?? throw Failure(call.Operation, EnhanceFailureKind.MalformedAnswer, "the answer is empty");
+    }
+
+    /// <summary>
+    /// Builds the failure for an answer or a connection the plugin cannot act on. The message names the request and,
+    /// when there is one, the status, and nothing the panel or the transport said.
+    /// </summary>
+    /// <param name="operation">
+    /// Which request failed.
+    /// </param>
+    /// <param name="kind">
+    /// Why it failed.
+    /// </param>
+    /// <param name="problem">
+    /// A short description of what was wrong, with no panel text in it.
+    /// </param>
+    /// <param name="status">
+    /// The HTTP status the panel answered, or <see langword="null"/> when the failure is not a status.
+    /// </param>
+    /// <returns>
+    /// The exception to throw, with no inner exception.
+    /// </returns>
+    private static EnhanceProtocolException Failure(
+        EnhanceOperation operation,
+        EnhanceFailureKind kind,
+        string problem,
+        HttpStatusCode? status = null)
+    {
+        var statusText = status is { } code ? $"HTTP {(int)code}" : "no HTTP status";
+        return new EnhanceProtocolException(kind, $"{operation} failed: {problem} ({statusText}).");
+    }
+
+    /// <summary>
+    /// Tells whether a fault is the connection failing rather than the panel answering.
+    /// </summary>
+    /// <param name="fault">
+    /// The fault.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when the fault is a failed request or a broken stream.
+    /// </returns>
+    private static bool IsTransportFault(Exception fault)
+    {
+        return fault is HttpRequestException or IOException;
     }
 
     /// <summary>
@@ -539,11 +614,12 @@ internal sealed class EnhanceApiClient : IEnhanceApi
             }
         }
 
-        throw new EnhanceProtocolException($"The listing of {operation} is longer than {MaxPages} pages.");
+        throw Failure(operation, EnhanceFailureKind.MalformedAnswer, $"the listing is longer than {MaxPages} pages");
     }
 
     /// <summary>
-    /// Sends one request and reads its answer into a bounded buffer.
+    /// Sends one request and reads its answer: the headers first, then the body once the answer is known to come from
+    /// the panel and to be of a size the plugin reads.
     /// </summary>
     /// <param name="call">
     /// The request.
@@ -561,15 +637,48 @@ internal sealed class EnhanceApiClient : IEnhanceApi
     /// The panel does not know the organisation the server works in.
     /// </exception>
     /// <exception cref="EnhanceProtocolException">
-    /// The panel answered a status that is neither a success nor a final refusal (a busy or broken panel, a redirect, a
-    /// status the API does not use).
-    /// </exception>
-    /// <exception cref="HttpRequestException">
-    /// The answer is larger than <see cref="MaxResponseBytes"/>, or the panel could not be reached.
+    /// The panel could not be reached or was too slow, the answer came from another address or is too large, or the
+    /// status is neither a success nor a refusal the API lists for the request.
     /// </exception>
     private async Task<EnhanceReply<string>> SendAsync(EnhanceCall call, CancellationToken ct)
     {
-        using var message = new HttpRequestMessage(call.Method, new Uri(_endpoint.ApiRoot, call.Route));
+        using var message = BuildRequest(call);
+        using var client = _transport.CreateClient();
+        using var response = await GetHeadersAsync(client, message, call, ct);
+
+        // A redirect to another host must not be followed with the token, and its answer is not the panel's: the body
+        // is not read and the status is not trusted.
+        if (!CameFromPanel(response))
+        {
+            throw Failure(
+                call.Operation,
+                EnhanceFailureKind.UnexpectedHost,
+                "the answer did not come from the panel's address",
+                response.StatusCode);
+        }
+
+        var status = response.StatusCode;
+        if (EnhanceStatuses.Succeeded(status))
+        {
+            return EnhanceReply<string>.Success(await ReadBodyAsync(response, call, ct), status);
+        }
+
+        return Refusal(call, status);
+    }
+
+    /// <summary>
+    /// Builds the HTTP request of a call: the token in the authorization header, JSON asked for and, when the call has
+    /// one, a JSON body.
+    /// </summary>
+    /// <param name="call">
+    /// The request.
+    /// </param>
+    /// <returns>
+    /// The message; the caller disposes it.
+    /// </returns>
+    private HttpRequestMessage BuildRequest(EnhanceCall call)
+    {
+        var message = new HttpRequestMessage(call.Method, new Uri(_endpoint.ApiRoot, call.Route));
         message.Headers.Authorization = _endpoint.Authorization();
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(JsonMediaType));
         if (call.Body is { } body)
@@ -578,18 +687,158 @@ internal sealed class EnhanceApiClient : IEnhanceApi
             message.Content = new StringContent(json, Encoding.UTF8, JsonMediaType);
         }
 
-        // The size limit can only be set before a client sends its first request, so each request has its own client.
-        // The client is not disposed: the host owns the connection pool behind it.
-        var client = _transport.CreateClient();
-        client.MaxResponseContentBufferSize = MaxResponseBytes;
-        using var response = await client.SendAsync(message, ct);
-        var status = response.StatusCode;
-        if (EnhanceStatuses.Succeeded(status))
+        return message;
+    }
+
+    /// <summary>
+    /// Sends the request and returns as soon as the headers of the answer have arrived, so the body is not buffered
+    /// before the plugin has looked at where it came from and how large it says it is.
+    /// </summary>
+    /// <param name="client">
+    /// The client the host's transport made for this request.
+    /// </param>
+    /// <param name="message">
+    /// The request.
+    /// </param>
+    /// <param name="call">
+    /// The call, for the failure.
+    /// </param>
+    /// <param name="ct">
+    /// Cancellation token of the caller.
+    /// </param>
+    /// <returns>
+    /// The response; the caller disposes it.
+    /// </returns>
+    /// <exception cref="EnhanceProtocolException">
+    /// The panel could not be reached, the connection broke, or the headers did not arrive in time.
+    /// </exception>
+    private async Task<HttpResponseMessage> GetHeadersAsync(
+        HttpClient client,
+        HttpRequestMessage message,
+        EnhanceCall call,
+        CancellationToken ct)
+    {
+        try
         {
-            return EnhanceReply<string>.Success(await response.Content.ReadAsStringAsync(ct), status);
+            return await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct);
+        }
+        catch (OperationCanceledException fault) when (!ct.IsCancellationRequested)
+        {
+            // The caller did not cancel, so the client's own timeout fired: the outcome is unknown, not cancelled.
+            _logger.LogWarning(
+                "Enhance {Operation} timed out waiting for the panel ({ErrorType}).",
+                call.Operation,
+                fault.GetType().Name);
+            throw Failure(call.Operation, EnhanceFailureKind.TimedOut, "the panel did not answer in time");
+        }
+        catch (Exception fault) when (IsTransportFault(fault))
+        {
+            throw TransportFailure(call.Operation, fault);
+        }
+    }
+
+    /// <summary>
+    /// Logs a failed connection and builds the failure that replaces it. The fault itself is dropped: its text and its
+    /// inner exceptions can name the address, so only the request and the fault's type are recorded.
+    /// </summary>
+    /// <param name="operation">
+    /// Which request failed.
+    /// </param>
+    /// <param name="fault">
+    /// The connection fault.
+    /// </param>
+    /// <returns>
+    /// The exception to throw, with no inner exception.
+    /// </returns>
+    private EnhanceProtocolException TransportFailure(EnhanceOperation operation, Exception fault)
+    {
+        _logger.LogWarning(
+            "Enhance {Operation} could not reach the panel ({ErrorType}).",
+            operation,
+            fault.GetType().Name);
+        return Failure(operation, EnhanceFailureKind.TransportFailed, "the connection to the panel failed");
+    }
+
+    /// <summary>
+    /// Tells whether the answer was produced by the address the call was sent to: same scheme, host and port. A missing
+    /// request on the response means the origin cannot be told, so the answer is not trusted.
+    /// </summary>
+    /// <param name="response">
+    /// The response, whose headers have arrived.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when the answer came from the panel's own scheme, host and port.
+    /// </returns>
+    private bool CameFromPanel(HttpResponseMessage response)
+    {
+        var answered = response.RequestMessage?.RequestUri;
+        return answered is not null
+            && Uri.Compare(
+                answered,
+                _endpoint.PanelAddress,
+                UriComponents.SchemeAndServer,
+                UriFormat.Unescaped,
+                StringComparison.OrdinalIgnoreCase) == 0;
+    }
+
+    /// <summary>
+    /// Reads the answer body, refusing one longer than <see cref="MaxResponseBytes"/> and one that does not arrive
+    /// within <see cref="BodyTimeout"/>. A declared length over the limit is refused before a byte is read.
+    /// </summary>
+    /// <param name="response">
+    /// The response, whose headers have arrived.
+    /// </param>
+    /// <param name="call">
+    /// The call, for the failure.
+    /// </param>
+    /// <param name="ct">
+    /// Cancellation token of the caller.
+    /// </param>
+    /// <returns>
+    /// The body text.
+    /// </returns>
+    /// <exception cref="EnhanceProtocolException">
+    /// The body is longer than the limit, arrives too slowly, or the connection broke while it was read.
+    /// </exception>
+    private async Task<string> ReadBodyAsync(HttpResponseMessage response, EnhanceCall call, CancellationToken ct)
+    {
+        var status = response.StatusCode;
+        if (response.Content.Headers.ContentLength > MaxResponseBytes)
+        {
+            throw Failure(call.Operation, EnhanceFailureKind.TooLarge, "the answer is too large", status);
         }
 
-        return Refusal(call, status);
+        using var deadline = new CancellationTokenSource(BodyTimeout, _timeProvider);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
+        try
+        {
+            await using var stream = await response.Content.ReadAsStreamAsync(linked.Token);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[ReadChunkBytes];
+            int read;
+            while ((read = await stream.ReadAsync(chunk, linked.Token)) > 0)
+            {
+                if (buffer.Length + read > MaxResponseBytes)
+                {
+                    throw Failure(call.Operation, EnhanceFailureKind.TooLarge, "the answer is too large", status);
+                }
+
+                buffer.Write(chunk, 0, read);
+            }
+
+            // The reader drops a byte order mark, which the JSON reader would refuse.
+            buffer.Position = 0;
+            using var reader = new StreamReader(buffer, Encoding.UTF8);
+            return await reader.ReadToEndAsync(linked.Token);
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            throw Failure(call.Operation, EnhanceFailureKind.TimedOut, "the answer did not arrive in time", status);
+        }
+        catch (Exception fault) when (IsTransportFault(fault))
+        {
+            throw TransportFailure(call.Operation, fault);
+        }
     }
 
     /// <summary>
@@ -602,7 +851,7 @@ internal sealed class EnhanceApiClient : IEnhanceApi
     /// The status the panel answered with.
     /// </param>
     /// <returns>
-    /// The failed reply for a final refusal: HTTP 400, 403, 404, 409 or 422.
+    /// The failed reply for a refusal the API lists for the request (see <see cref="EnhanceDocumentedRefusals"/>).
     /// </returns>
     /// <exception cref="EnhanceAccessRejectedException">
     /// The status is 401.
@@ -611,26 +860,27 @@ internal sealed class EnhanceApiClient : IEnhanceApi
     /// The status is 404 for a request addressed to the organisation the server works in.
     /// </exception>
     /// <exception cref="EnhanceProtocolException">
-    /// The status is anything else.
+    /// The status is anything else, including a refusal the API does not list for this request.
     /// </exception>
     private EnhanceReply<string> Refusal(EnhanceCall call, HttpStatusCode status)
     {
-        switch (status)
+        if (status == HttpStatusCode.Unauthorized)
         {
-            case HttpStatusCode.Unauthorized:
-                throw new EnhanceAccessRejectedException(
-                    $"{call.Operation} was refused with HTTP {(int)status}: the access token is not accepted.");
-            case HttpStatusCode.NotFound when call.NotFound == EnhanceNotFoundMeaning.Organisation:
-                throw new EnhanceServerSettingException(EnhanceServerSetting.Organisation);
-            case HttpStatusCode.BadRequest
-                or HttpStatusCode.Forbidden
-                or HttpStatusCode.NotFound
-                or HttpStatusCode.Conflict
-                or HttpStatusCode.UnprocessableEntity:
-                _logger.LogWarning("Enhance {Operation} was refused with HTTP {Status}.", call.Operation, (int)status);
-                return EnhanceReply<string>.Failure(status);
-            default:
-                throw new EnhanceProtocolException($"{call.Operation} was answered with HTTP {(int)status}.");
+            throw new EnhanceAccessRejectedException(
+                $"{call.Operation} was refused with HTTP {(int)status}: the access token is not accepted.");
         }
+
+        if (!EnhanceDocumentedRefusals.Of(call.Operation).Contains(status))
+        {
+            throw Failure(call.Operation, EnhanceFailureKind.UnexpectedStatus, "unexpected HTTP status", status);
+        }
+
+        if (status == HttpStatusCode.NotFound && call.NotFound == EnhanceNotFoundMeaning.Organisation)
+        {
+            throw new EnhanceServerSettingException(EnhanceServerSetting.Organisation);
+        }
+
+        _logger.LogWarning("Enhance {Operation} was refused with HTTP {Status}.", call.Operation, (int)status);
+        return EnhanceReply<string>.Failure(status);
     }
 }

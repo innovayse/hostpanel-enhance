@@ -49,6 +49,7 @@ public sealed class EnhanceSsoAndUsageTests
         Assert.Equal(FakeEnhancePanel.LoginLink, result.Url);
         var request = Assert.Single(Harness.Panel.Requests, call => call.Route == FakeRoute.LoginLink);
         Assert.Contains(customer.Members[0].Id.ToString(), request.Path, StringComparison.Ordinal);
+        Assert.Equal(0, Harness.Panel.Count(FakeRoute.MembersList));
         Assert.DoesNotContain(FakeEnhancePanel.OneTimeKey, result.ToString(), StringComparison.Ordinal);
         Assert.All(Harness.Log.Lines, line => Assert.DoesNotContain(FakeEnhancePanel.OneTimeKey, line));
     }
@@ -79,6 +80,7 @@ public sealed class EnhanceSsoAndUsageTests
             "https://login.other.example/otp?key=" + FakeEnhancePanel.OneTimeKey,
             "http://" + FakeEnhancePanel.Host + "/otp?key=" + FakeEnhancePanel.OneTimeKey,
             "https://user:pass@" + FakeEnhancePanel.Host + "/otp",
+            "https://" + FakeEnhancePanel.Host + ":8443/otp?key=" + FakeEnhancePanel.OneTimeKey,
             "/login/otp?key=" + FakeEnhancePanel.OneTimeKey,
             "javascript:alert(1)",
         };

@@ -14,9 +14,4 @@ internal sealed record EnhanceMemberWire
     /// Gets the identifier of the login behind the membership.
     /// </summary>
     public required Guid LoginId { get; init; }
-
-    /// <summary>
-    /// Gets the roles the member has in the organisation.
-    /// </summary>
-    public required IReadOnlyList<string> Roles { get; init; }
 }

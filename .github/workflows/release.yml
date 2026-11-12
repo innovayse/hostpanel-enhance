@@ -160,7 +160,7 @@ jobs:
 
       # The plugin is built and staged here, in the job that has no secret, so no code of the plugin ever runs in a
       # job that holds the signing key. The release job only signs what this job produced.
-      - name: Stage the package folder (the assembly, the manifest, the changelog, and the icon, nothing else)
+      - name: Stage the package folder (the assembly, the manifest, the changelog, the icon and the screenshots, nothing else)
         run: |
           set -eu
           mkdir -p "dist/$PLUGIN_ID"

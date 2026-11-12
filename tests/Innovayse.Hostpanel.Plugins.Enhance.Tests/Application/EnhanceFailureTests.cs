@@ -6,6 +6,7 @@ using Innovayse.Hostpanel.Plugins.Enhance.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Enhance.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Enhance.Tests.Support;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.Enhance.Tests.Application;
 
@@ -52,7 +53,7 @@ public sealed class EnhanceFailureTests
             new ConfigurationBuilder().Build(),
             new RecordingLogger<EnhanceProvisioningProvider>(),
             new FakePanelTransport(ScriptedPanel.Answering(status, body)),
-            new ManualTimeProvider(ProviderHarness.Now));
+            new FakeTimeProvider(ProviderHarness.Now));
     }
 
     /// <summary>
@@ -123,8 +124,8 @@ public sealed class EnhanceFailureTests
     }
 
     /// <summary>
-    /// A panel that cannot be reached is not an answer either: every operation except the connection test lets the
-    /// failure through.
+    /// A panel that cannot be reached is not an answer either: every operation except the connection test raises the
+    /// transport failure, which carries neither the transport's exception nor its text.
     /// </summary>
     [Fact]
     public async Task Operations_UnreachablePanel_Throw()
@@ -133,14 +134,23 @@ public sealed class EnhanceFailureTests
             new ConfigurationBuilder().Build(),
             new RecordingLogger<EnhanceProvisioningProvider>(),
             new FakePanelTransport(ScriptedPanel.Unreachable()),
-            new ManualTimeProvider(ProviderHarness.Now));
+            new FakeTimeProvider(ProviderHarness.Now));
 
-        await Assert.ThrowsAsync<HttpRequestException>(
+        var creation = await Assert.ThrowsAsync<EnhanceProtocolException>(
             () => provider.CreateAccountAsync(ProviderHarness.Create(), CancellationToken.None));
-        await Assert.ThrowsAsync<HttpRequestException>(
+        var listing = await Assert.ThrowsAsync<EnhanceProtocolException>(
             () => provider.ListAccountsAsync(
                 new PanelListAccountsContext(ProviderHarness.Server(), null),
                 CancellationToken.None));
+
+        Assert.All(
+            new[] { creation, listing },
+            failure =>
+            {
+                Assert.Equal(EnhanceFailureKind.TransportFailed, failure.Kind);
+                Assert.Null(failure.InnerException);
+                Assert.DoesNotContain(FakeEnhancePanel.Host, failure.Message, StringComparison.Ordinal);
+            });
     }
 
     /// <summary>
