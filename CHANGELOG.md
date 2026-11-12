@@ -23,7 +23,7 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Changed
 
-- Built on `Hostpanel.Sdk` 3.7.0, and `minHostVersion` is 3.7.0.
+- Built on `Hostpanel.Sdk` 3.7.0.
 - Every call goes through `PluginHttp`: the send with a deadline, the bounded read of the answer, the check of the final
   address and the wrapping of a connection fault replace the plugin's own copies. A fault arrives as `PluginHttpException`
   and is turned into the plugin's `EnhanceProtocolException` in one place.

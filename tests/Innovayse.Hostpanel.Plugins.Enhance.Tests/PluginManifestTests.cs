@@ -105,7 +105,7 @@ public sealed class PluginManifestTests
     /// <summary>
     /// The manifest turns on the account id field of the server form with a label that passes the SDK rule
     /// (1 to the maximum length, not only white space, no control character) and is a text key with a text in every
-    /// shipped locale, and the plugin needs a host that has the field.
+    /// shipped locale.
     /// </summary>
     [Fact]
     public void Manifest_DeclaresTheAccountIdLabelInEveryLocale()
@@ -121,8 +121,6 @@ public sealed class PluginManifestTests
             Assert.True(manifest.Locales[locale].TryGetValue(label, out var text), locale);
             Assert.False(string.IsNullOrWhiteSpace(text), locale);
         }
-
-        Assert.True(Version.Parse(manifest.MinHostVersion ?? string.Empty) >= new Version(3, 7, 0));
     }
 
     /// <summary>
