@@ -534,6 +534,55 @@ public sealed class EnhanceApiClientTests
     }
 
     /// <summary>
+    /// The sign in request is addressed to the organisation first and the member second, as the API description gives
+    /// the address, and its <c>201</c> answer is taken as the success it is.
+    /// </summary>
+    [Fact]
+    public async Task CreateLoginLinkAsync_AddressesTheOrganisationThenTheMember_AndTakesTheCreatedAnswer()
+    {
+        var customer = _panel.AddCustomer("acme01");
+        var member = customer.Members[0];
+
+        var reply = await Client().CreateLoginLinkAsync(customer.Id, member.Id, CancellationToken.None);
+
+        Assert.True(reply.TryGetValue(out var link));
+        Assert.Equal(FakeEnhancePanel.LoginLink, link);
+        Assert.Equal(HttpStatusCode.Created, reply.Status);
+        var request = Assert.Single(_panel.Requests);
+        Assert.Equal(HttpMethod.Get, request.Method);
+        Assert.Equal("api/orgs/" + customer.Id + "/members/" + member.Id + "/sso", request.Path);
+    }
+
+    /// <summary>
+    /// A sign in answer that is not a JSON string (an object, an array, text that is not quoted, <c>null</c> or
+    /// nothing) raises the protocol exception as a malformed answer, and its message does not repeat the body.
+    /// </summary>
+    [Fact]
+    public async Task CreateLoginLinkAsync_AnswerThatIsNotAJsonString_ThrowsWithoutTheBody()
+    {
+        var link = "https://" + FakeEnhancePanel.Host + "/login/otp?key=" + FakeEnhancePanel.OneTimeKey;
+        var bodies = new[]
+        {
+            "{\"link\":\"" + link + "\"}",
+            "[\"" + link + "\"]",
+            link,
+            "null",
+            string.Empty,
+        };
+
+        foreach (var body in bodies)
+        {
+            var client = ClientOn(ScriptedPanel.Answering(HttpStatusCode.Created, body));
+
+            var failure = await Assert.ThrowsAsync<EnhanceProtocolException>(
+                () => client.CreateLoginLinkAsync(Guid.NewGuid(), Guid.NewGuid(), CancellationToken.None));
+
+            Assert.Equal(EnhanceFailureKind.MalformedAnswer, failure.Kind);
+            Assert.DoesNotContain(FakeEnhancePanel.OneTimeKey, failure.Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
     /// Subscriptions are read with the disk figures converted from megabytes, and deleted ones are left out.
     /// </summary>
     [Fact]

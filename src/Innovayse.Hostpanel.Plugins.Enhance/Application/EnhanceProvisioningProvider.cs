@@ -338,12 +338,13 @@ public sealed class EnhanceProvisioningProvider : ProvisioningProviderBase, IPro
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The panel's customer listing cannot start after a key: it takes an offset and a limit only. The plugin therefore
-    /// reads the whole listing of the organisation (at most <c>EnhanceApiClient.MaxPages</c> pages of
-    /// <c>EnhanceApiClient.PageSize</c> customers; a longer listing is raised as a failure, never cut short), orders
-    /// it by reference and cuts the page after the cursor from that. The cursor is the reference of the last account
-    /// of the previous page, so the listing stays complete and free of repeats even when accounts are created or
-    /// removed between two pages; the price is that every page costs a read of the whole listing.
+    /// The panel's customer listing takes an offset and a limit and cannot start after a key, and no other listing of
+    /// the API can (see the README, "What was checked against the API description"). The plugin therefore reads the
+    /// whole listing of the organisation (at most <c>EnhanceApiClient.MaxPages</c> pages of
+    /// <c>EnhanceApiClient.PageSize</c> customers; a longer listing is raised as a failure, never cut short), orders it
+    /// by reference and cuts the page after the cursor from that. The cursor is the reference of the last account of
+    /// the previous page, so the listing stays complete and free of repeats even when accounts are created or removed
+    /// between two pages; the price is that every page costs a read of the whole listing.
     /// </remarks>
     public async Task<PanelAccountListResult> ListAccountsAsync(PanelListAccountsContext context, CancellationToken ct)
     {

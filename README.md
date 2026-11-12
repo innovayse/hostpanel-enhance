@@ -114,14 +114,23 @@ environment.
 ## What was checked against the API description
 
 The tests run against a fake panel written from the OpenAPI description at https://apidocs.enhance.com/ (the file
-`spec/oas3-api.yaml`), not against a real one. These points were read from it:
+`spec/oas3-api.yaml`, version 12.26.3), not against a real one. These points were read from it:
 
 - The refusal statuses of each request (see above), and that no request lists 422.
-- `GET orgs/{id}` and the customer listing return `ownerId` (the membership that owns the organisation) and
-  `ownerLoginId` (its login). The plugin reads `ownerId`; it is the membership identifier that `PUT owner` takes and that
-  `GET members/{id}/sso` is addressed with.
-- `GET orgs/{id}/members/{member}/sso` answers `201` with the link as a JSON string.
-- `GET orgs/{id}/customers` takes `offset`, `limit`, `search`, `sortBy` and `sortOrder`, and no key to start after.
+- `GET orgs/{id}` and the customer listing return `ownerId` and `ownerLoginId`, both UUIDs, and the description gives no
+  text for either. A member of the member list has an `id` and a `loginId` in the same pairing. `PUT orgs/{id}/owner`
+  takes a `memberId`, described as the "membership id of the to-be owner", and `GET orgs/{id}/members/{member}/sso`
+  takes a `member_id`, described as "the id of the member". That `ownerId` is that membership id is the plugin's
+  reading, and it is listed under the assumptions below.
+- `GET orgs/{id}/members/{member}/sso` names the organisation first and the member second, answers `201` with the link
+  as a JSON string and lists no other status than 401 and 403. The tests pin that order of the two identifiers, the
+  acceptance of `201` and the refusal of an answer that is not a JSON string.
+- `GET orgs/{id}/customers` takes `offset`, `limit`, `search`, `status`, `planId`, `recursive`, `maxDepth`, `sortBy`
+  (`id`, `name`, `status`, `subscriptionsCount`, `websitesCount` or `createdAt`) and `sortOrder`. It takes no key to
+  start after, and no request of the whole description does: `offset` and `limit` are the only paging parameters it
+  defines. A keyed cursor is therefore not on offer, and the account listing reads the whole customer listing for each
+  page. Stopping the read at the end of the page would need the panel's order by `id` to be the plugin's order by
+  reference; the description does not say so, so the plugin does not rely on it.
 
 ## Assumptions to verify against a real Enhance
 
@@ -146,7 +155,13 @@ one. Check these on a test panel before the first release:
   another host, the plugin raises it instead of handing it on.
 - 401 is a rejected token for every request, although the description does not list it for all of them. The meaning given
   to 400 and 404 for each request (for instance 400 for a login is a rejected password) is the plugin's own reading.
-- `ownerId` is the membership identifier and not a login identifier, as its use with `PUT owner` suggests.
+- `ownerId` is the membership identifier and not a login identifier. The description gives it no text. What suggests it
+  is that it sits beside `ownerLoginId` as the `id` of a member sits beside its `loginId`, and that `PUT owner` takes a
+  membership id. Check on a real panel that the `ownerId` of a customer is the `id` that `GET orgs/{id}/members` lists
+  for its owner, and that the sign in request addressed with it succeeds; otherwise the sign in for an owner fails.
+- The sign in request answers `201` with a JSON string, as the description gives it. An answer of any other shape is
+  raised as `MalformedAnswer` and nothing is handed on, so a different form fails loudly. Check the answer of a real
+  panel.
 
 ## Gaps in the host
 
@@ -159,6 +174,11 @@ The plugin is built to the SDK contract. As of the Hostpanel checkout this was w
   enum that is not mapped to the plugin's `serverModules` ids.
 - `PanelServerConnection` has no organisation member, so the organisation identifier is saved in the user name field (an
   SDK 3.7.0 need, see Server fields).
+- `Hostpanel.Sdk` 3.5.0 keeps internal the text its records print in place of a secret, so the plugin holds a copy of
+  it, `EnhanceSecretMask`, for `EnhanceNewLogin` and `EnhanceNewLoginWire`. SDK 3.7.0 makes `SecretMask` public
+  (namespace `Hostpanel.Sdk.Plugins.Diagnostics`, `SecretMask.Text` is the same `***`). It is not on nuget.org yet, the
+  newest release being 3.6.0. When the pin moves to 3.7.0, `EnhanceSecretMask` is deleted and both records print
+  `SecretMask.Text`.
 - Enhance keeps one login per e-mail address, so a second service for a client whose address already has a login on the
   panel is refused (`Other`) until the host can name an existing login.
 

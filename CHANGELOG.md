@@ -6,6 +6,22 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Tests pin the address of the sign in request (the organisation first, the member second), the acceptance of its `201`
+  answer and the refusal of a sign in answer that is not a JSON string.
+
+### Changed
+
+- The README records that `Hostpanel.Sdk` 3.7.0 makes its secret mask public, so the plugin's own `EnhanceSecretMask`
+  goes when the SDK pin moves to 3.7.0.
+- The README separates what the Enhance API description says about `ownerId`, the sign in answer and paging (read from
+  description version 12.26.3) from what stays an assumption until it is tried on a real panel: that `ownerId` is the
+  membership identifier, and the shape of the sign in answer. The API offers no key to start a customer listing after,
+  since `offset` and `limit` are the only paging parameters of the whole description, so the account listing still reads
+  the whole customer listing for each page.
+- `.editorconfig` is trimmed to what this plugin uses and is saved with LF line endings.
+
 ## [1.0.0] - 2026-11-12
 
 ### Added
