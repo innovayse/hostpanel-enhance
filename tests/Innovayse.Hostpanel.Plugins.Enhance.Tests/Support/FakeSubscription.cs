@@ -34,4 +34,9 @@ internal sealed class FakeSubscription
     /// Gets or sets the traffic used this month, in bytes.
     /// </summary>
     public long BandwidthBytes { get; set; } = 3_145_728;
+
+    /// <summary>
+    /// Gets or sets the traffic quota of the plan in megabytes, or <see langword="null"/> for none.
+    /// </summary>
+    public long? TrafficLimitMegabytes { get; set; } = 2000;
 }

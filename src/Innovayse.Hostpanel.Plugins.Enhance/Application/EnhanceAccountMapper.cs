@@ -56,7 +56,7 @@ internal static class EnhanceAccountMapper
     /// When the figures were read.
     /// </param>
     /// <returns>
-    /// The usage; the traffic quota is never reported, because the panel's unit for it is not documented.
+    /// The usage; the traffic quota is the one of the plan's transfer resource.
     /// </returns>
     public static PanelUsage ToUsage(
         EnhanceSubscription? subscription,
@@ -67,7 +67,7 @@ internal static class EnhanceAccountMapper
             subscription?.DiskUsedBytes,
             subscription?.DiskLimitBytes,
             bandwidthUsedBytes,
-            null,
+            subscription?.TrafficLimitBytes,
             readAt);
     }
 }

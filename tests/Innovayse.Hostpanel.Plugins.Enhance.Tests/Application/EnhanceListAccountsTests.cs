@@ -1,7 +1,7 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
-using Innovayse.Hostpanel.Plugins.Enhance.Application;
+using Innovayse.Hostpanel.Plugins.Enhance.Domain;
 using Innovayse.Hostpanel.Plugins.Enhance.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Enhance.Tests.Support;
 using Innovayse.Hostpanel.Plugins.Enhance.Tests.Support.Enums;
@@ -168,7 +168,7 @@ public sealed class EnhanceListAccountsTests
 
         var first = await Page(null);
 
-        Assert.Equal(EnhanceProvisioningProvider.AccountsPerPage, first.Accounts.Count);
+        Assert.Equal(EnhanceLimits.AccountsPerPage, first.Accounts.Count);
         Assert.Equal(3, Harness.Panel.Count(FakeRoute.CustomersList));
         Assert.NotNull(first.NextCursor);
     }

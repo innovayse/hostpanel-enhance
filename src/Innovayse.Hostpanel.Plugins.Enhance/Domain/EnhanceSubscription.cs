@@ -15,8 +15,12 @@ namespace Innovayse.Hostpanel.Plugins.Enhance.Domain;
 /// <param name="DiskLimitBytes">
 /// The disk quota in bytes, or <see langword="null"/> when the plan has none or the panel reports none.
 /// </param>
+/// <param name="TrafficLimitBytes">
+/// The traffic quota of the plan in bytes, or <see langword="null"/> when the plan has none or the panel reports none.
+/// </param>
 public sealed record EnhanceSubscription(
     int Id,
     string PlanName,
     long? DiskUsedBytes,
-    long? DiskLimitBytes);
+    long? DiskLimitBytes,
+    long? TrafficLimitBytes);

@@ -26,7 +26,12 @@ internal static class EnhanceWireNames
     public const string StatusDeleted = "deleted";
 
     /// <summary>
-    /// The role a member gets before it is made the owner.
+    /// The role a member gets before it is made the owner. It is the highest role the panel lets a member be given
+    /// directly: the API's role list also holds <c>Owner</c>, but ownership is only passed on by the request that makes
+    /// an existing member the owner (<c>PUT orgs/{id}/owner</c>), which demotes the previous owner to this very role.
+    /// So a member is created as a super administrator, then promoted, and a customer that loses its owner keeps a
+    /// working administrator. Any lower role (<c>Business</c>, <c>SiteAccess</c>, <c>Support</c>, <c>Sysadmin</c>)
+    /// could not manage the organisation after the demotion.
     /// </summary>
     public const string RoleSuperAdmin = "SuperAdmin";
 
@@ -34,4 +39,9 @@ internal static class EnhanceWireNames
     /// The name of the resource that counts disk space.
     /// </summary>
     public const string ResourceDiskSpace = "diskspace";
+
+    /// <summary>
+    /// The name of the resource that counts the traffic a plan allows in a month.
+    /// </summary>
+    public const string ResourceTransfer = "transfer";
 }

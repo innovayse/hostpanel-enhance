@@ -32,7 +32,7 @@ internal static class EnhanceWireMapper
         }
 
         var suspended = wire.Status == EnhanceWireNames.StatusSuspended || wire.SuspendedBy is not null;
-        return new EnhanceCustomer(wire.Id, wire.Name, suspended, wire.OwnerId);
+        return new EnhanceCustomer(wire.Id, wire.Name, suspended, wire.OwnerId, wire.OwnerLoginId);
     }
 
     /// <summary>
@@ -64,7 +64,9 @@ internal static class EnhanceWireMapper
     }
 
     /// <summary>
-    /// Maps a subscription, reading its disk figures from the disk space resource.
+    /// Maps a subscription, reading its disk figures from the disk space resource and its traffic quota from the
+    /// transfer resource. The API description gives no unit for the transfer resource, so it is read as megabytes like
+    /// the disk space resource, an assumption the README lists for a live panel.
     /// </summary>
     /// <param name="wire">
     /// The subscription.
@@ -84,11 +86,14 @@ internal static class EnhanceWireMapper
 
         var disk = wire.Resources.FirstOrDefault(
             resource => string.Equals(resource.Name, EnhanceWireNames.ResourceDiskSpace, StringComparison.Ordinal));
+        var transfer = wire.Resources.FirstOrDefault(
+            resource => string.Equals(resource.Name, EnhanceWireNames.ResourceTransfer, StringComparison.Ordinal));
         return new EnhanceSubscription(
             wire.Id,
             wire.PlanName,
             EnhanceMegabytes.ToBytes(disk?.Usage),
-            EnhanceMegabytes.ToBytes(disk?.Total));
+            EnhanceMegabytes.ToBytes(disk?.Total),
+            EnhanceMegabytes.ToBytes(transfer?.Total));
     }
 
     /// <summary>

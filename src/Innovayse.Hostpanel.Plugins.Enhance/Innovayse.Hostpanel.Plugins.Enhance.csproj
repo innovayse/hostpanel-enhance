@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>Innovayse.Hostpanel.Plugins.Enhance</AssemblyName>
     <RootNamespace>Innovayse.Hostpanel.Plugins.Enhance</RootNamespace>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <Description>Enhance provisioning plugin for Hostpanel.</Description>
   </PropertyGroup>
 

@@ -103,6 +103,20 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
+    /// The manifest says so explicitly with an empty <c>settings</c> member, as the other panel plugins do.
+    /// </summary>
+    [Fact]
+    public void Manifest_WritesAnEmptySettingsMember()
+    {
+        using var document = JsonDocument.Parse(PluginFiles.ReadManifestText());
+
+        var settings = document.RootElement.GetProperty("settings");
+
+        Assert.Equal(JsonValueKind.Array, settings.ValueKind);
+        Assert.Equal(0, settings.GetArrayLength());
+    }
+
+    /// <summary>
     /// The manifest turns on the account id field of the server form with a label that passes the SDK rule
     /// (1 to the maximum length, not only white space, no control character) and is a text key with a text in every
     /// shipped locale.
@@ -242,5 +256,15 @@ public sealed class PluginManifestTests
         Assert.Contains("viewBox=\"0 0 184 32\"", logo, StringComparison.Ordinal);
         Assert.Contains("fill=\"#00BED9\"", logo, StringComparison.Ordinal);
         Assert.Contains("<title>Enhance</title>", logo, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The plugin asks the transport for the client of a server, which needs SDK 3.7.0 and so a host of 0.5.0 or later.
+    /// On an older host the call fails with a missing method error.
+    /// </summary>
+    [Fact]
+    public void Manifest_MinHostVersion_IsTheFirstHostThatShipsTheSdkMembersTheCodeCalls()
+    {
+        Assert.Equal("0.5.0", Load().MinHostVersion);
     }
 }

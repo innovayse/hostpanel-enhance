@@ -116,8 +116,8 @@ public sealed class EnhanceSsoAndUsageTests
     }
 
     /// <summary>
-    /// The usage is the disk used and its quota, converted from megabytes, and the traffic used this month; the traffic
-    /// quota is not reported.
+    /// The usage is the disk used and its quota, converted from megabytes, the traffic used this month and the traffic
+    /// quota of the plan's transfer resource, converted from megabytes.
     /// </summary>
     [Fact]
     public async Task GetUsage_ExistingAccount_ReportsDiskAndTrafficInBytes()
@@ -132,8 +132,24 @@ public sealed class EnhanceSsoAndUsageTests
         Assert.Equal(12L * 1024 * 1024, usage.DiskUsedBytes);
         Assert.Equal(500L * 1024 * 1024, usage.DiskLimitBytes);
         Assert.Equal(3_145_728L, usage.BandwidthUsedBytes);
-        Assert.Null(usage.BandwidthLimitBytes);
+        Assert.Equal(2000L * 1024 * 1024, usage.BandwidthLimitBytes);
         Assert.Equal(ProviderHarness.Now, usage.ReadAt);
+    }
+
+    /// <summary>
+    /// A plan without a traffic quota reports no traffic limit and still reports the traffic used.
+    /// </summary>
+    [Fact]
+    public async Task GetUsage_UnlimitedTraffic_HasNoTrafficLimit()
+    {
+        var customer = Harness.Panel.AddCustomer("acme01");
+        customer.Subscriptions[0].TrafficLimitMegabytes = null;
+
+        var result = await Harness.Provider.GetUsageAsync(ProviderHarness.Account(customer), CancellationToken.None);
+
+        Assert.NotNull(result.Usage);
+        Assert.Null(result.Usage.BandwidthLimitBytes);
+        Assert.Equal(3_145_728L, result.Usage.BandwidthUsedBytes);
     }
 
     /// <summary>

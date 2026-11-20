@@ -6,6 +6,32 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0]
+
+### Added
+
+- Changing a password is supported. The plugin sets the password of the login that owns the customer organisation with
+  the panel's administrator operation `PUT v2/logins/{id}/password`, found in the API description (version 12.26.3). The
+  login is the `ownerLoginId` of the organisation's record. A password the plugin cannot send, or that the panel's policy
+  rejects, is refused as `PasswordRejected`, and a token without the permission as `AccessDenied`.
+- The usage reports the traffic quota, read from the `transfer` resource of the plan's subscription. The API description
+  names the resource but gives no unit for it, so it is read in megabytes like the disk space resource, and the README
+  lists that for a check on a live panel.
+- The manifest has an empty `settings` member, so the three panel plugins declare their settings the same way.
+
+### Changed
+
+- `minHostVersion` is 0.5.0 (it was 0.4.0). The plugin calls `IPanelTransport.CreateClient(PanelServerConnection)`,
+  which needs SDK 3.7.0, and 0.5.0 is the first host release that ships it. On an older host the call failed with a
+  missing method error.
+- A password change sets the password of the owning login only when that login is registered for the organisation, because
+  a login can belong to other organisations and its password would change for all of them. Any other owner is refused.
+- The page size of the account listing is `EnhanceLimits.AccountsPerPage`, next to the plugin's other limits, with the
+  reason for 25 written down.
+- The doc comment of the super administrator role says why it is the role a new member gets: ownership is passed on only
+  by making an existing member the owner, which demotes the previous owner to this role.
+- The README no longer says the panel has no administrator operation for a password.
+
 ## [1.0.1]
 
 ### Added

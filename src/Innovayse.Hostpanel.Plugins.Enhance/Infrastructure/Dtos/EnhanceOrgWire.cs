@@ -29,4 +29,9 @@ internal sealed record EnhanceOrgWire
     /// Gets the identifier of the membership that owns the organisation, when it has an owner.
     /// </summary>
     public Guid? OwnerId { get; init; }
+
+    /// <summary>
+    /// Gets the identifier of the login behind the owning membership, when the organisation has an owner.
+    /// </summary>
+    public Guid? OwnerLoginId { get; init; }
 }

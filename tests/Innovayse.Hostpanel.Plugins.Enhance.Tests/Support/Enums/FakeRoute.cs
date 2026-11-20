@@ -101,7 +101,12 @@ public enum FakeRoute
     WebsiteCreate = 19,
 
     /// <summary>
+    /// Sets the password of a login.
+    /// </summary>
+    LoginPassword = 20,
+
+    /// <summary>
     /// A request the fake does not know.
     /// </summary>
-    Unknown = 20,
+    Unknown = 21,
 }

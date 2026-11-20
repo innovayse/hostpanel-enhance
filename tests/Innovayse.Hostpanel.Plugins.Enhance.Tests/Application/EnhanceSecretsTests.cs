@@ -121,12 +121,14 @@ public sealed class EnhanceSecretsTests
             "Fresh-pass-6071");
         var login = new EnhanceNewLogin("owner@example.test", "Owner", ProviderHarness.SamplePassword);
         var wire = new EnhanceNewLoginWire("owner@example.test", "Owner", ProviderHarness.SamplePassword);
+        var password = new EnhanceNewPasswordWire("Fresh-pass-6071");
         var endpoint = EnhanceEndpoint.Create(ProviderHarness.Server());
 
         ProvisioningContract.AssertHidesSecrets(create, ProviderHarness.SamplePassword, FakeEnhancePanel.Token);
         ProvisioningContract.AssertHidesSecrets(change, "Fresh-pass-6071", FakeEnhancePanel.Token);
         ProvisioningContract.AssertHidesSecrets(login, ProviderHarness.SamplePassword);
         ProvisioningContract.AssertHidesSecrets(wire, ProviderHarness.SamplePassword);
+        ProvisioningContract.AssertHidesSecrets(password, "Fresh-pass-6071");
         ProvisioningContract.AssertHidesSecrets(endpoint, FakeEnhancePanel.Token);
         Assert.Contains("owner@example.test", login.ToString(), StringComparison.Ordinal);
     }

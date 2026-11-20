@@ -165,6 +165,20 @@ public interface IEnhanceApi
     Task<EnhanceReply<Guid>> FindLoginAsync(Guid customerId, string email, CancellationToken ct);
 
     /// <summary>
+    /// Lists the identifiers of the logins registered for a customer organisation.
+    /// </summary>
+    /// <param name="customerId">
+    /// The identifier of the customer organisation.
+    /// </param>
+    /// <param name="ct">
+    /// Cancellation token.
+    /// </param>
+    /// <returns>
+    /// The identifiers of the logins, or a refusal.
+    /// </returns>
+    Task<EnhanceReply<IReadOnlyList<Guid>>> ListLoginIdsAsync(Guid customerId, CancellationToken ct);
+
+    /// <summary>
     /// Lists the members of a customer organisation.
     /// </summary>
     /// <param name="customerId">
@@ -211,6 +225,23 @@ public interface IEnhanceApi
     /// The status the panel answered with.
     /// </returns>
     Task<HttpStatusCode> SetOwnerAsync(Guid customerId, Guid memberId, CancellationToken ct);
+
+    /// <summary>
+    /// Sets the password of a login, which the panel allows an administrator above the login's organisation to do.
+    /// </summary>
+    /// <param name="loginId">
+    /// The identifier of the login.
+    /// </param>
+    /// <param name="password">
+    /// The new password, unhashed. Secret.
+    /// </param>
+    /// <param name="ct">
+    /// Cancellation token.
+    /// </param>
+    /// <returns>
+    /// The status the panel answered with.
+    /// </returns>
+    Task<HttpStatusCode> SetLoginPasswordAsync(Guid loginId, string password, CancellationToken ct);
 
     /// <summary>
     /// Asks the panel for a one time address that signs in as a member.

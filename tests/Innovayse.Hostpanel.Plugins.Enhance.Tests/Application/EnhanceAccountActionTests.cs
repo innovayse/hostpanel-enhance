@@ -432,23 +432,158 @@ public sealed class EnhanceAccountActionTests
     }
 
     /// <summary>
-    /// Enhance has no administrator operation that sets a login's password, so the operation is not supported and
-    /// nothing is sent.
+    /// Builds the password change of an account.
+    /// </summary>
+    /// <param name="reference">
+    /// The reference the host stored, or <see langword="null"/>.
+    /// </param>
+    /// <param name="password">
+    /// The new password.
+    /// </param>
+    /// <returns>
+    /// The context.
+    /// </returns>
+    private static PanelChangePasswordContext ChangePassword(string? reference, string password = "Fresh-pass-6071")
+    {
+        return new PanelChangePasswordContext(ProviderHarness.Server(), ProviderHarness.Service(reference), password);
+    }
+
+    /// <summary>
+    /// The password is set on the login that owns the organisation, with the password in the body and nowhere else.
     /// </summary>
     [Fact]
-    public async Task ChangePassword_AnyAccount_IsNotSupportedWithoutARequest()
+    public async Task ChangePassword_ExistingAccount_SetsThePasswordOfTheOwningLogin()
+    {
+        var customer = Harness.Panel.AddCustomer("acme01");
+        var ownerLogin = Harness.Panel.Logins.Single(login => login.CustomerId == customer.Id);
+
+        var result = await Harness.Provider.ChangePasswordAsync(
+            ChangePassword(customer.Id.ToString()),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        Assert.Equal("Fresh-pass-6071", ownerLogin.Password);
+        var request = Assert.Single(Harness.Panel.Requests, entry => entry.Route == FakeRoute.LoginPassword);
+        Assert.Equal(HttpMethod.Put, request.Method);
+        Assert.Equal("api/v2/logins/" + ownerLogin.Id + "/password", request.Path);
+        Assert.Equal("{\"newPassword\":\"Fresh-pass-6071\"}", request.Body);
+        Assert.DoesNotContain("Fresh-pass-6071", request.Path, StringComparison.Ordinal);
+        Assert.DoesNotContain("Fresh-pass-6071", string.Join('&', request.Query.Values));
+    }
+
+    /// <summary>
+    /// Setting the same password again is a success, so a repeat after a lost answer ends in the same state.
+    /// </summary>
+    [Fact]
+    public async Task ChangePassword_Repeated_SucceedsAgain()
+    {
+        var customer = Harness.Panel.AddCustomer("acme01");
+
+        var first = await Harness.Provider.ChangePasswordAsync(
+            ChangePassword(customer.Id.ToString()),
+            CancellationToken.None);
+        var second = await Harness.Provider.ChangePasswordAsync(
+            ChangePassword(customer.Id.ToString()),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, first.Outcome);
+        Assert.Equal(PanelOperationOutcome.Succeeded, second.Outcome);
+    }
+
+    /// <summary>
+    /// A password the plugin cannot send is refused as a rejected password without a request.
+    /// </summary>
+    [Fact]
+    public async Task ChangePassword_UnsendablePassword_IsRejectedWithoutARequest()
     {
         var customer = Harness.Panel.AddCustomer("acme01");
 
         var result = await Harness.Provider.ChangePasswordAsync(
-            new PanelChangePasswordContext(
-                ProviderHarness.Server(),
-                ProviderHarness.Service(customer.Id.ToString()),
-                "Fresh-pass-6071"),
+            ChangePassword(customer.Id.ToString(), "pass\u0000word"),
             CancellationToken.None);
 
-        Assert.Equal(PanelOperationOutcome.NotSupported, result.Outcome);
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(PanelRefusalReason.PasswordRejected, result.Reason);
         Assert.Empty(Harness.Panel.Requests);
+    }
+
+    /// <summary>
+    /// A password the panel's policy rejects is refused as a rejected password, and a token without the permission is
+    /// refused as access denied.
+    /// </summary>
+    [Fact]
+    public async Task ChangePassword_RefusedByThePanel_IsRefused()
+    {
+        var customer = Harness.Panel.AddCustomer("acme01");
+        var weak = await Harness.Provider.ChangePasswordAsync(
+            ChangePassword(customer.Id.ToString(), FakeEnhancePanel.WeakPassword),
+            CancellationToken.None);
+        Harness.Panel.Failures[FakeRoute.LoginPassword] = HttpStatusCode.Forbidden;
+
+        var denied = await Harness.Provider.ChangePasswordAsync(
+            ChangePassword(customer.Id.ToString()),
+            CancellationToken.None);
+
+        Assert.Equal(PanelRefusalReason.PasswordRejected, weak.Reason);
+        Assert.Equal(PanelRefusalReason.AccessDenied, denied.Reason);
+    }
+
+    /// <summary>
+    /// An organisation without an owner has no login to set the password of, so the change is refused and nothing is
+    /// sent to the login address.
+    /// </summary>
+    [Fact]
+    public async Task ChangePassword_AccountWithoutOwner_IsRefusedWithoutAPasswordRequest()
+    {
+        var customer = Harness.Panel.AddCustomer("acme01", FakeParts.None);
+
+        var result = await Harness.Provider.ChangePasswordAsync(
+            ChangePassword(customer.Id.ToString()),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(PanelRefusalReason.Other, result.Reason);
+        Assert.Equal(0, Harness.Panel.Count(FakeRoute.LoginPassword));
+    }
+
+    /// <summary>
+    /// An owner login that is not registered for this organisation may belong to other organisations too, so the change
+    /// is refused and no password request is sent.
+    /// </summary>
+    [Fact]
+    public async Task ChangePassword_OwnerLoginOfAnotherOrganisation_IsRefusedWithoutAPasswordRequest()
+    {
+        var customer = Harness.Panel.AddCustomer("acme01");
+        var other = Harness.Panel.AddCustomer("other01");
+        var foreignLogin = Harness.Panel.Logins.Single(login => login.CustomerId == other.Id);
+        customer.Members.Single().LoginId = foreignLogin.Id;
+
+        var result = await Harness.Provider.ChangePasswordAsync(
+            ChangePassword(customer.Id.ToString()),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+        Assert.Equal(PanelRefusalReason.Other, result.Reason);
+        Assert.Equal(0, Harness.Panel.Count(FakeRoute.LoginPassword));
+        Assert.Equal(string.Empty, foreignLogin.Password);
+    }
+
+    /// <summary>
+    /// A password change for an account the panel does not hold, or for a reference that is no account, is not found.
+    /// </summary>
+    [Fact]
+    public async Task ChangePassword_UnknownAccount_IsNotFound()
+    {
+        var ghost = ProviderHarness.Ghost();
+
+        var unknown = await Harness.Provider.ChangePasswordAsync(
+            ChangePassword(ghost.Service.ProvisioningRef),
+            CancellationToken.None);
+        var missing = await Harness.Provider.ChangePasswordAsync(ChangePassword(null), CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.NotFound, unknown.Outcome);
+        Assert.Equal(PanelOperationOutcome.NotFound, missing.Outcome);
+        Assert.Equal(0, Harness.Panel.Count(FakeRoute.LoginPassword));
     }
 
     /// <summary>
