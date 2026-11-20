@@ -98,7 +98,8 @@ internal static class EnhanceDocumentedRefusals
                 or EnhanceOperation.SubscriptionChange
                 or EnhanceOperation.BandwidthRead
                 or EnhanceOperation.WebsitesList
-                or EnhanceOperation.WebsiteCreate => InputPermissionMissing,
+                or EnhanceOperation.WebsiteCreate
+                or EnhanceOperation.LoginPasswordSet => InputPermissionMissing,
             EnhanceOperation.CustomerCreate
                 or EnhanceOperation.MemberCreate
                 or EnhanceOperation.SubscriptionCreate => InputPermissionMissingExists,

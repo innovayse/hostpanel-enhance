@@ -16,4 +16,8 @@ namespace Innovayse.Hostpanel.Plugins.Enhance.Domain;
 /// The identifier of the membership that owns the organisation, as the panel records it, or <see langword="null"/> when
 /// the organisation has no owner yet.
 /// </param>
-public sealed record EnhanceCustomer(Guid Id, string Name, bool IsSuspended, Guid? OwnerId);
+/// <param name="OwnerLoginId">
+/// The identifier of the login behind the owning membership, as the panel records it, or <see langword="null"/> when
+/// the organisation has no owner yet.
+/// </param>
+public sealed record EnhanceCustomer(Guid Id, string Name, bool IsSuspended, Guid? OwnerId, Guid? OwnerLoginId);

@@ -46,6 +46,8 @@ public sealed class EnhanceRefusalsTests
         Assert.Equal(PanelRefusalReason.Other, EnhanceRefusals.ForOther(HttpStatusCode.Conflict));
         Assert.Equal(PanelRefusalReason.Other, EnhanceRefusals.ForCustomer(HttpStatusCode.Conflict));
         Assert.Equal(PanelRefusalReason.Other, EnhanceRefusals.ForLogin(HttpStatusCode.Conflict));
+        Assert.Equal(PanelRefusalReason.Other, EnhanceRefusals.ForPasswordChange(HttpStatusCode.NotFound));
+        Assert.Equal(PanelRefusalReason.AccessDenied, EnhanceRefusals.ForPasswordChange(HttpStatusCode.Forbidden));
     }
 
     /// <summary>
@@ -56,6 +58,7 @@ public sealed class EnhanceRefusalsTests
     {
         Assert.Equal(PanelRefusalReason.UsernameInvalid, EnhanceRefusals.ForCustomer(HttpStatusCode.BadRequest));
         Assert.Equal(PanelRefusalReason.PasswordRejected, EnhanceRefusals.ForLogin(HttpStatusCode.BadRequest));
+        Assert.Equal(PanelRefusalReason.PasswordRejected, EnhanceRefusals.ForPasswordChange(HttpStatusCode.BadRequest));
         Assert.Equal(PanelRefusalReason.LimitReached, EnhanceRefusals.ForSubscription(HttpStatusCode.BadRequest));
         Assert.Equal(PanelRefusalReason.PackageUnknown, EnhanceRefusals.ForPlanChange(HttpStatusCode.BadRequest));
         Assert.Equal(PanelRefusalReason.DomainInvalid, EnhanceRefusals.ForWebsite(HttpStatusCode.BadRequest));

@@ -126,6 +126,20 @@ internal static class EnhanceRoutes
     }
 
     /// <summary>
+    /// Builds the address that sets the password of a login.
+    /// </summary>
+    /// <param name="login">
+    /// The identifier of the login.
+    /// </param>
+    /// <returns>
+    /// The relative address.
+    /// </returns>
+    public static string LoginPasswordOf(Guid login)
+    {
+        return $"v2/{Logins}/{login}/password";
+    }
+
+    /// <summary>
     /// Builds the address of the plans of an organisation.
     /// </summary>
     /// <param name="organisation">

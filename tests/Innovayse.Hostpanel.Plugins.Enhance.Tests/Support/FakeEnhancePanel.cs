@@ -342,6 +342,7 @@ internal sealed class FakeEnhancePanel : HttpMessageHandler
             ["orgs", _, "subscriptions", _, "bandwidth"] when get => FakeRoute.Bandwidth,
             ["orgs", _, "websites"] when get => FakeRoute.WebsitesList,
             ["orgs", _, "websites"] when post => FakeRoute.WebsiteCreate,
+            ["v2", "logins", _, "password"] when method == HttpMethod.Put => FakeRoute.LoginPassword,
             _ => FakeRoute.Unknown,
         };
     }
@@ -451,6 +452,7 @@ internal sealed class FakeEnhancePanel : HttpMessageHandler
             status = customer.Deleted ? "deleted" : "active",
             suspendedBy = customer.Suspended ? OrganisationId : (Guid?)null,
             ownerId = customer.Members.FirstOrDefault(member => member.Roles.Contains("Owner"))?.Id,
+            ownerLoginId = customer.Members.FirstOrDefault(member => member.Roles.Contains("Owner"))?.LoginId,
         };
     }
 
@@ -520,6 +522,8 @@ internal sealed class FakeEnhancePanel : HttpMessageHandler
                 return CreateCustomer(parts[1], json.GetProperty("name").GetString() ?? string.Empty);
             case FakeRoute.LoginCreate:
                 return CreateLogin(query, json);
+            case FakeRoute.LoginPassword:
+                return SetLoginPassword(parts[2], json);
             case FakeRoute.PlansList:
                 return parts[1] == OrganisationText
                     ? Page(Plans, query, plan => new { id = plan.Id, name = plan.Name })
@@ -582,6 +586,37 @@ internal sealed class FakeEnhancePanel : HttpMessageHandler
         var created = new FakeCustomer { Name = name };
         Customers.Add(created);
         return Reply(HttpStatusCode.Created, new { id = created.Id });
+    }
+
+    /// <summary>
+    /// Answers the request that sets the password of a login: the login must exist and the password must pass the
+    /// fake's policy.
+    /// </summary>
+    /// <param name="loginText">
+    /// The identifier of the login as the address writes it.
+    /// </param>
+    /// <param name="json">
+    /// The request body.
+    /// </param>
+    /// <returns>
+    /// The answer.
+    /// </returns>
+    private HttpResponseMessage SetLoginPassword(string loginText, JsonElement json)
+    {
+        var login = _logins.FirstOrDefault(candidate => candidate.Id.ToString() == loginText);
+        if (login is null)
+        {
+            return Reply(HttpStatusCode.NotFound, string.Empty);
+        }
+
+        var password = json.GetProperty("newPassword").GetString() ?? string.Empty;
+        if (password == WeakPassword)
+        {
+            return Reply(HttpStatusCode.BadRequest, string.Empty);
+        }
+
+        login.Password = password;
+        return Reply(HttpStatusCode.OK, string.Empty);
     }
 
     /// <summary>
@@ -834,6 +869,12 @@ internal sealed class FakeEnhancePanel : HttpMessageHandler
                     name = "diskspace",
                     total = subscription.DiskLimitMegabytes,
                     usage = subscription.DiskUsedMegabytes,
+                },
+                new
+                {
+                    name = "transfer",
+                    total = subscription.TrafficLimitMegabytes,
+                    usage = subscription.BandwidthBytes / (1024 * 1024),
                 },
             },
         };

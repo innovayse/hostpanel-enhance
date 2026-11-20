@@ -41,11 +41,6 @@ public sealed class EnhanceProvisioningProvider : ProvisioningProviderBase, IPro
     public const string PluginId = "enhance";
 
     /// <summary>
-    /// How many accounts one page of <see cref="ListAccountsAsync"/> holds; each costs two requests for its details.
-    /// </summary>
-    public const int AccountsPerPage = 25;
-
-    /// <summary>
     /// The host's transport, the only way the plugin reaches a panel.
     /// </summary>
     private readonly IPanelTransport _transport;
@@ -225,12 +220,50 @@ public sealed class EnhanceProvisioningProvider : ProvisioningProviderBase, IPro
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Enhance has no administrator operation that sets the password of a login: a login changes its own password,
-    /// which needs the current one, or recovers it by e-mail. The plugin therefore does not claim to do it.
+    /// Sets the password of the login that owns the customer organisation (<c>PUT v2/logins/{id}/password</c>, the API
+    /// description's "Set password for login", allowed to an administrator). The login is the <c>ownerLoginId</c> of
+    /// the organisation's record. An Enhance login can belong to several organisations, and its password belongs to the
+    /// login, so the password is set only when that login is one of the logins registered for this organisation
+    /// (<c>GET orgs/{id}/logins</c>); any other owner is refused, so no other organisation's access changes. Setting
+    /// the same password again is a success, so a repeat after a lost answer ends in the same state.
     /// </remarks>
     public Task<PanelActionResult> ChangePasswordAsync(PanelChangePasswordContext context, CancellationToken ct)
     {
-        return Task.FromResult(PanelActionResult.NotSupported());
+        if (!EnhanceText.IsSendable(context.NewPassword, EnhanceLimits.PasswordMaxLength))
+        {
+            return Task.FromResult(PanelActionResult.Refused(PanelRefusalReason.PasswordRejected));
+        }
+
+        return OnAccountAsync(
+            context.Server,
+            context.Service,
+            PanelActionResult.Refused,
+            PanelActionResult.NotFound(),
+            async (api, customer) =>
+            {
+                // The panel's record of the organisation names the owning login, so no login is picked by guessing.
+                if (customer.OwnerLoginId is not { } loginId)
+                {
+                    return PanelActionResult.Refused(PanelRefusalReason.Other);
+                }
+
+                var registered = await api.ListLoginIdsAsync(customer.Id, ct);
+                if (!registered.TryGetValue(out var loginIds))
+                {
+                    return PanelActionResult.Refused(EnhanceRefusals.ForOther(registered.Status));
+                }
+
+                if (!loginIds.Contains(loginId))
+                {
+                    return PanelActionResult.Refused(PanelRefusalReason.Other);
+                }
+
+                var status = await api.SetLoginPasswordAsync(loginId, context.NewPassword, ct);
+                return EnhanceStatuses.Succeeded(status)
+                    ? PanelActionResult.Done()
+                    : PanelActionResult.Refused(EnhanceRefusals.ForPasswordChange(status));
+            },
+            ct);
     }
 
     /// <inheritdoc/>
@@ -359,9 +392,9 @@ public sealed class EnhanceProvisioningProvider : ProvisioningProviderBase, IPro
             .Select(customer => (Customer: customer, Key: EnhanceReference.Format(customer.Id)))
             .Where(entry => context.Cursor is null || string.CompareOrdinal(entry.Key, context.Cursor) > 0)
             .OrderBy(entry => entry.Key, StringComparer.Ordinal)
-            .Take(AccountsPerPage + 1)
+            .Take(EnhanceLimits.AccountsPerPage + 1)
             .ToList();
-        var page = window.Take(AccountsPerPage).ToList();
+        var page = window.Take(EnhanceLimits.AccountsPerPage).ToList();
 
         var accounts = new List<PanelAccount>(page.Count);
         foreach (var entry in page)
@@ -380,7 +413,7 @@ public sealed class EnhanceProvisioningProvider : ProvisioningProviderBase, IPro
             }
         }
 
-        var next = window.Count > AccountsPerPage ? page[^1].Key : null;
+        var next = window.Count > EnhanceLimits.AccountsPerPage ? page[^1].Key : null;
         return PanelAccountListResult.Page(accounts, next);
     }
 

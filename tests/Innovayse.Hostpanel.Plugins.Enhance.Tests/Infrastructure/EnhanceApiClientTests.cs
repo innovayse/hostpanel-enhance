@@ -286,6 +286,26 @@ public sealed class EnhanceApiClientTests
     }
 
     /// <summary>
+    /// A password is set with a PUT to the login's password address, and the password travels in the body only.
+    /// </summary>
+    [Fact]
+    public async Task SetLoginPasswordAsync_PutsThePasswordInTheBodyOnly()
+    {
+        var customer = _panel.AddCustomer("acme01", FakeParts.None);
+        var login = _panel.AddLogin(customer, "owner@example.test");
+
+        var status = await Client().SetLoginPasswordAsync(login.Id, "Fresh-pass-6071", CancellationToken.None);
+
+        var request = Assert.Single(_panel.Requests);
+        Assert.True(EnhanceStatuses.Succeeded(status));
+        Assert.Equal(HttpMethod.Put, request.Method);
+        Assert.Equal("api/v2/logins/" + login.Id + "/password", request.Path);
+        Assert.Equal("{\"newPassword\":\"Fresh-pass-6071\"}", request.Body);
+        Assert.DoesNotContain("Fresh-pass-6071", string.Join('&', request.Query.Values));
+        Assert.Equal("Fresh-pass-6071", login.Password);
+    }
+
+    /// <summary>
     /// A suspension is a PATCH with the flag, and a delete asks the panel to remove the data.
     /// </summary>
     [Fact]
@@ -591,6 +611,7 @@ public sealed class EnhanceApiClientTests
         Assert.Equal("business", subscription.PlanName);
         Assert.Equal(12L * 1024 * 1024, subscription.DiskUsedBytes);
         Assert.Equal(500L * 1024 * 1024, subscription.DiskLimitBytes);
+        Assert.Equal(2000L * 1024 * 1024, subscription.TrafficLimitBytes);
         Assert.Equal(
             "api/orgs/" + FakeEnhancePanel.OrganisationText + "/customers/" + customer.Id + "/subscriptions",
             _panel.Requests[0].Path);
@@ -676,6 +697,24 @@ public sealed class EnhanceApiClientTests
         Assert.True(found.TryGetValue(out var loginId));
         Assert.Equal(login.Id, loginId);
         Assert.Equal(HttpStatusCode.NotFound, missing.Status);
+    }
+
+    /// <summary>
+    /// The identifiers of the logins registered for a customer are listed, and a login of another customer is not among
+    /// them.
+    /// </summary>
+    [Fact]
+    public async Task ListLoginIdsAsync_ListsOnlyTheLoginsOfTheCustomer()
+    {
+        var customer = _panel.AddCustomer("acme01", FakeParts.None);
+        var other = _panel.AddCustomer("other01", FakeParts.None);
+        var own = _panel.AddLogin(customer, "owner@example.test");
+        _panel.AddLogin(other, "stranger@example.test");
+
+        var listed = await Client().ListLoginIdsAsync(customer.Id, CancellationToken.None);
+
+        Assert.True(listed.TryGetValue(out var loginIds));
+        Assert.Equal(new[] { own.Id }, loginIds.ToArray());
     }
 
     /// <summary>

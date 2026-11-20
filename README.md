@@ -10,6 +10,7 @@ separate .NET class library that references only the published `Hostpanel.Sdk` p
 
 - Plugin id: `enhance`, type `Provisioning`, capability `provisioningPanel`, server module `enhance`, manifest version 2.
 - SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Host: Hostpanel 0.5.0 or later, the first release that ships the SDK members the plugin calls.
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -27,9 +28,9 @@ its customer organisation.
 | Suspend, unsuspend | `GET orgs/{id}`, `PATCH orgs/{id}` with `isSuspended` | The state is read first, an account already in the wanted state is `AlreadyApplied`, and a refusal is read again before it is answered. |
 | Terminate | `GET orgs/{id}`, `DELETE orgs/{id}?force=true` | An account that is gone, deleted or named by a reference that is not a UUID is `AlreadyApplied`. A refused delete of an account that is still there is `Refused`. The force switch removes the data; Enhance allows it to an owner, super administrator or support member of the platform organisation only, so any other token is refused as `AccessDenied`. |
 | Change package | `GET customers/{id}/subscriptions`, `GET plans`, `PATCH orgs/{id}/subscriptions/{subscription}` with `planId` | The plan is the one named exactly as the host sends it. An account already on it is `AlreadyApplied`, answered before the plan list is read. |
-| Change password | none | `NotSupported`. Enhance has no administrator operation that sets the password of a login: a login changes its own password with the current one, or recovers it by e-mail. |
+| Change password | `GET orgs/{id}`, `GET orgs/{id}/logins`, `PUT v2/logins/{login}/password` | Sets the password of the login named by the `ownerLoginId` of the account's organisation record (the API description's "Set password for login", for administrators), but only when that login is one of the logins registered for the organisation; any other owner is refused as `Other`, because a login can belong to other organisations and its password would change for all of them. The password travels in the body only. A password the plugin cannot send, or that the panel rejects, is `PasswordRejected`; an organisation without an owner is refused as `Other`. A repeat sets the same password again and is a success. |
 | Single sign on | `GET orgs/{id}`, `GET members/{id}/sso` | The link is Enhance's own one time sign in link for the member named by the `ownerId` of the account's organisation record. The plugin hands on only an https address on the panel host and port and raises anything else. The link is a secret and is never logged. |
-| Usage | `GET customers/{id}/subscriptions`, `GET subscriptions/{id}/bandwidth` | Disk used and the disk quota from the `diskspace` resource of the subscription (megabytes, reported in bytes), and the traffic used this month in bytes. The traffic quota is not reported. |
+| Usage | `GET customers/{id}/subscriptions`, `GET subscriptions/{id}/bandwidth` | Disk used and the disk quota from the `diskspace` resource of the subscription (megabytes, reported in bytes), the traffic used this month in bytes, and the traffic quota from the `transfer` resource of the subscription (read in megabytes, see the assumptions below). |
 | Test connection | `GET customers?limit=1`, `GET version` | Never throws for a panel that cannot be reached. The account count is the total the panel reports for customers. |
 | List accounts | `GET customers`, `GET websites`, `GET customers/{id}/subscriptions` | Pages of 25 in reference order; the cursor is the reference of the last account of the page. Deleted customers are left out, and an account that vanished while it was read is skipped. The customer listing of Enhance takes an offset and a limit and cannot start after a key, so every page reads the whole listing of the organisation (up to 100 pages of 100 customers, and a longer listing is raised as a failure, never cut short) and cuts the page after the cursor from it. That keeps the listing complete and free of repeats while accounts come and go, at the price of one full read per page. |
 
@@ -91,6 +92,14 @@ name field (version 1.0.0) is reported as not configured until the identifier is
 A panel with a self signed certificate works when the operator turns on the server setting that accepts it: the plugin
 asks the transport for the client of the server, and the host trusts that one host name and port only.
 
+## Dependencies
+
+The plugin references `Microsoft.Extensions.Configuration` only because the SDK's `ProvisioningProviderBase` takes an
+`IConfiguration` in its constructor and the host hands every plugin the configuration of its own section. This is the
+documented plugin contract, and the plugin never reads a setting from it (the manifest declares none): the server and its
+credentials arrive in each call. The package is therefore not a use of configuration below the root in the sense of the
+workspace rule, and it leaves with the base class once the contract no longer needs it.
+
 ## Credentials
 
 Use the platform organisation, or a reseller organisation whose customers should be managed. The token must be allowed to
@@ -151,8 +160,13 @@ one. Check these on a test panel before the first release:
 - `DELETE orgs/{id}?force=true` removes the customer at once with its data.
 - `GET customers/{id}/subscriptions` below the organisation lists the customer's subscriptions to its plans, and
   `PATCH orgs/{customer}/subscriptions/{id}` accepts `planId`.
-- The `diskspace` resource of a subscription is in megabytes. The unit of the traffic quota is not documented, so it is not
-  reported.
+- Setting the password of the owning login with `PUT v2/logins/{id}/password` is allowed to the token the server holds
+  (an administrator of the organisation that owns the customers). The description says "allows admins to reset the
+  password for a login" and lists 400, 401, 403 and 404; the meaning of 400 as a rejected password is the plugin's reading.
+- The `diskspace` resource of a subscription is in megabytes. The API description names the `transfer` resource, the
+  traffic quota of a plan, but gives no unit for it either; the plugin reads it in megabytes like the disk space. Check on a
+  live panel that a plan with 2000 for transfer shows about 2 GB in the panel, otherwise the traffic limit the host's usage
+  bar shows is wrong by the factor of the real unit.
 - The sign in link answered by `GET members/{id}/sso` is an https address on the panel host. If Enhance signs members in on
   another host, the plugin raises it instead of handing it on.
 - 401 is a rejected token for every request, although the description does not list it for all of them. The meaning given

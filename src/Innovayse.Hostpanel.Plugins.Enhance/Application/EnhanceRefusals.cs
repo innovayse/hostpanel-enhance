@@ -50,6 +50,25 @@ internal static class EnhanceRefusals
     }
 
     /// <summary>
+    /// Maps the refusal of the request that sets the password of a login.
+    /// </summary>
+    /// <param name="status">
+    /// The status the panel refused with.
+    /// </param>
+    /// <returns>
+    /// The reason; the password is the only input of the request, so an input the panel found invalid is its password
+    /// policy.
+    /// </returns>
+    public static PanelRefusalReason ForPasswordChange(HttpStatusCode status)
+    {
+        return Shared(status) ?? status switch
+        {
+            HttpStatusCode.BadRequest => PanelRefusalReason.PasswordRejected,
+            _ => PanelRefusalReason.Other,
+        };
+    }
+
+    /// <summary>
     /// Maps the refusal of the request that subscribes a customer to a plan.
     /// </summary>
     /// <param name="status">

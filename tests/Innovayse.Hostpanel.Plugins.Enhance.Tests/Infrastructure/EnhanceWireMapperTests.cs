@@ -26,10 +26,17 @@ public sealed class EnhanceWireMapperTests
     /// <param name="ownerId">
     /// The identifier of the membership that owns the organisation, or <see langword="null"/> for none.
     /// </param>
+    /// <param name="ownerLoginId">
+    /// The identifier of the login behind the owning membership, or <see langword="null"/> for none.
+    /// </param>
     /// <returns>
     /// The organisation.
     /// </returns>
-    private static EnhanceOrgWire Org(string status, Guid? suspendedBy = null, Guid? ownerId = null)
+    private static EnhanceOrgWire Org(
+        string status,
+        Guid? suspendedBy = null,
+        Guid? ownerId = null,
+        Guid? ownerLoginId = null)
     {
         return new EnhanceOrgWire
         {
@@ -38,6 +45,7 @@ public sealed class EnhanceWireMapperTests
             Status = status,
             SuspendedBy = suspendedBy,
             OwnerId = ownerId,
+            OwnerLoginId = ownerLoginId,
         };
     }
 
@@ -114,6 +122,45 @@ public sealed class EnhanceWireMapperTests
         Assert.NotNull(unowned);
         Assert.Equal(owner, owned.OwnerId);
         Assert.Null(unowned.OwnerId);
+    }
+
+    /// <summary>
+    /// The login behind the owning membership is kept on the customer, and an organisation without one has none.
+    /// </summary>
+    [Fact]
+    public void ToCustomer_RecordedOwnerLogin_IsKeptAndMissingOwnerLoginIsNull()
+    {
+        var login = Guid.NewGuid();
+
+        var owned = EnhanceWireMapper.ToCustomer(Org("active", ownerId: Guid.NewGuid(), ownerLoginId: login));
+        var unowned = EnhanceWireMapper.ToCustomer(Org("active"));
+
+        Assert.NotNull(owned);
+        Assert.NotNull(unowned);
+        Assert.Equal(login, owned.OwnerLoginId);
+        Assert.Null(unowned.OwnerLoginId);
+    }
+
+    /// <summary>
+    /// A subscription reads its traffic quota from the transfer resource, in megabytes, and has none when the resource
+    /// is missing or unlimited.
+    /// </summary>
+    [Fact]
+    public void ToSubscription_TransferResource_BecomesTheTrafficLimit()
+    {
+        var limited = new EnhanceSubscriptionWire
+        {
+            Id = 5,
+            PlanName = "business",
+            Status = "active",
+            Resources = [new EnhanceResourceWire { Name = "transfer", Total = 2000, Usage = 3 }],
+        };
+        var unlimited = limited with { Resources = [new EnhanceResourceWire { Name = "transfer", Usage = 3 }] };
+        var absent = limited with { Resources = [] };
+
+        Assert.Equal(2000L * 1024 * 1024, EnhanceWireMapper.ToSubscription(limited)?.TrafficLimitBytes);
+        Assert.Null(EnhanceWireMapper.ToSubscription(unlimited)?.TrafficLimitBytes);
+        Assert.Null(EnhanceWireMapper.ToSubscription(absent)?.TrafficLimitBytes);
     }
 
     /// <summary>

@@ -110,4 +110,9 @@ public enum EnhanceOperation
     /// Creates a website.
     /// </summary>
     WebsiteCreate = 21,
+
+    /// <summary>
+    /// Sets the password of a login.
+    /// </summary>
+    LoginPasswordSet = 22,
 }
