@@ -53,10 +53,10 @@ public static class EnhanceLimits
     public const int TokenMaxLength = 4096;
 
     /// <summary>
-    /// How many accounts one page of the account listing holds. Each account costs two more requests for its website and
-    /// its subscription, so a page of 25 is at most 50 requests plus the read of the customer listing: small enough to
-    /// finish well inside the host's call deadline on a slow panel, large enough that a reconciliation of a few
-    /// hundred accounts takes only a few pages.
+    /// How many accounts one page of the account listing holds. Each account costs two more requests for its website
+    /// and its subscription, so a page of 25 is at most 50 requests plus the read of the customer listing: small
+    /// enough to finish well inside the host's call deadline on a slow panel, large enough that a reconciliation of
+    /// a few hundred accounts takes only a few pages.
     /// </summary>
     public const int AccountsPerPage = 25;
 
