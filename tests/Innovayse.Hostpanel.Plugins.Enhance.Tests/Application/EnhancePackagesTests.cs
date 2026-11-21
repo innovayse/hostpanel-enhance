@@ -1,6 +1,8 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Innovayse.Hostpanel.Plugins.Enhance.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.Enhance.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Enhance.Tests.Support;
 using Innovayse.Hostpanel.Plugins.Enhance.Tests.Support.Enums;
 
@@ -63,16 +65,17 @@ public sealed class EnhancePackagesTests
     }
 
     /// <summary>
-    /// A token that may not read the plans is an access refusal.
+    /// The API description lists no refusal of the plan listing but a missing organisation, so a refusal of any other
+    /// kind is not an outcome the plugin can classify: it is thrown, and the host retries.
     /// </summary>
     [Fact]
-    public async Task ListPackages_ForbiddenPlanListing_IsRefusedAsAccessDenied()
+    public async Task ListPackages_UnlistedRefusal_IsThrownForTheHostToRetry()
     {
         Harness.Panel.Failures[FakeRoute.PlansList] = HttpStatusCode.Forbidden;
 
-        var result = await Harness.Provider.ListPackagesAsync(Listing(), CancellationToken.None);
+        var failure = await Assert.ThrowsAsync<EnhanceProtocolException>(
+            () => Harness.Provider.ListPackagesAsync(Listing(), CancellationToken.None));
 
-        Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
-        Assert.Equal(PanelRefusalReason.AccessDenied, result.Reason);
+        Assert.Equal(EnhanceFailureKind.UnexpectedStatus, failure.Kind);
     }
 }

@@ -11,9 +11,9 @@ internal static class EnhanceOwnerLogin
 {
     /// <summary>
     /// Finds the owning login. The panel's record of the organisation names it (<c>ownerLoginId</c>), so no login is
-    /// picked by guessing. An Enhance login can belong to several organisations, so it counts only when it is one of the
-    /// logins registered for this organisation; any other owner is not accepted and no other organisation's access can
-    /// be reached through it.
+    /// picked by guessing. An Enhance login can belong to several organisations, so it counts only when it is one of
+    /// the logins registered for this organisation; any other owner is not accepted and no other organisation's
+    /// access can be reached through it.
     /// </summary>
     /// <param name="api">
     /// The client of the server.

@@ -700,8 +700,8 @@ public sealed class EnhanceApiClientTests
     }
 
     /// <summary>
-    /// The logins registered for a customer are listed with their e-mail addresses, and a login of another customer is not among
-    /// them.
+    /// The logins registered for a customer are listed with their e-mail addresses, and a login of another customer
+    /// is not among them.
     /// </summary>
     [Fact]
     public async Task ListLoginsAsync_ListsOnlyTheLoginsOfTheCustomer()

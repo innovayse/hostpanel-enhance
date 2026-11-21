@@ -410,10 +410,11 @@ public sealed class EnhanceCreateAccountTests
             CancellationToken.None);
         var requestsAfterReseller = Harness.Panel.Requests.Count;
         var user = await Harness.Provider.CreateAccountAsync(
-            ProviderHarness.Create("acme02") with { Level = PanelAccountLevel.User },
+            ProviderHarness.Create("acme02", domain: "second.test", email: "second@example.test")
+                with { Level = PanelAccountLevel.User },
             CancellationToken.None);
         var none = await Harness.Provider.CreateAccountAsync(
-            ProviderHarness.Create("acme03"),
+            ProviderHarness.Create("acme03", domain: "third.test", email: "third@example.test"),
             CancellationToken.None);
 
         Assert.Equal(PanelOperationOutcome.Refused, reseller.Outcome);
