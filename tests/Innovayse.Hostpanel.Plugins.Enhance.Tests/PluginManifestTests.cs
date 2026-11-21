@@ -70,15 +70,25 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest promises the panel capability, and the entry point really is a panel plugin.
+    /// The manifest promises the panel, login details and package capabilities, and the entry point really implements
+    /// the interface of each.
     /// </summary>
     [Fact]
-    public void Manifest_PromisesThePanelCapabilityTheCodeHas()
+    public void Manifest_PromisesTheCapabilitiesTheCodeHas()
     {
         var manifest = Load();
 
-        Assert.Equal(new[] { PluginCapabilities.ProvisioningPanel }, manifest.Capabilities.ToArray());
+        Assert.Equal(
+            new[]
+            {
+                PluginCapabilities.ProvisioningPanel,
+                PluginCapabilities.ProvisioningPanelLogin,
+                PluginCapabilities.ProvisioningPanelPackages,
+            },
+            manifest.Capabilities.ToArray());
         Assert.True(typeof(IProvisioningPanelPlugin).IsAssignableFrom(typeof(EnhanceProvisioningProvider)));
+        Assert.True(typeof(IProvisioningPanelLoginPlugin).IsAssignableFrom(typeof(EnhanceProvisioningProvider)));
+        Assert.True(typeof(IProvisioningPanelPackagesPlugin).IsAssignableFrom(typeof(EnhanceProvisioningProvider)));
     }
 
     /// <summary>

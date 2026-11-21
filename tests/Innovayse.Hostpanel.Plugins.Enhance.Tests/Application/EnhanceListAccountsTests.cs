@@ -247,4 +247,29 @@ public sealed class EnhanceListAccountsTests
 
         await Assert.ThrowsAsync<EnhanceProtocolException>(() => Page(null));
     }
+
+    /// <summary>
+    /// A reseller listing is refused without a request, and a user level or no level lists the customers as before.
+    /// </summary>
+    [Fact]
+    public async Task ListAccounts_ResellerLevel_IsRefusedWithoutARequest()
+    {
+        Harness.Panel.AddCustomer("acme01");
+        var context = new PanelListAccountsContext(ProviderHarness.Server(), null);
+
+        var reseller = await Harness.Provider.ListAccountsAsync(
+            context with { Level = PanelAccountLevel.Reseller },
+            CancellationToken.None);
+        var requestsAfterReseller = Harness.Panel.Requests.Count;
+        var user = await Harness.Provider.ListAccountsAsync(
+            context with { Level = PanelAccountLevel.User },
+            CancellationToken.None);
+        var none = await Harness.Provider.ListAccountsAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, reseller.Outcome);
+        Assert.Equal(PanelRefusalReason.Other, reseller.Reason);
+        Assert.Equal(0, requestsAfterReseller);
+        Assert.Single(user.Accounts);
+        Assert.Single(none.Accounts);
+    }
 }

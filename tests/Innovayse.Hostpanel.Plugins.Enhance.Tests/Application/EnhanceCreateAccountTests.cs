@@ -397,4 +397,31 @@ public sealed class EnhanceCreateAccountTests
         Assert.Equal(PanelRefusalReason.Other, result.Reason);
         Assert.Empty(Harness.Panel.Customers);
     }
+
+    /// <summary>
+    /// A reseller create is refused as <c>Other</c> without a request and makes no customer, while a user level and no
+    /// level create the ordinary account.
+    /// </summary>
+    [Fact]
+    public async Task Create_ResellerLevel_IsRefusedAndMakesNothing()
+    {
+        var reseller = await Harness.Provider.CreateAccountAsync(
+            ProviderHarness.Create() with { Level = PanelAccountLevel.Reseller },
+            CancellationToken.None);
+        var requestsAfterReseller = Harness.Panel.Requests.Count;
+        var user = await Harness.Provider.CreateAccountAsync(
+            ProviderHarness.Create("acme02", domain: "second.test", email: "second@example.test")
+                with { Level = PanelAccountLevel.User },
+            CancellationToken.None);
+        var none = await Harness.Provider.CreateAccountAsync(
+            ProviderHarness.Create("acme03", domain: "third.test", email: "third@example.test"),
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Refused, reseller.Outcome);
+        Assert.Equal(PanelRefusalReason.Other, reseller.Reason);
+        Assert.Equal(0, requestsAfterReseller);
+        Assert.Equal(PanelOperationOutcome.Succeeded, user.Outcome);
+        Assert.Equal(PanelOperationOutcome.Succeeded, none.Outcome);
+        Assert.Equal(2, Harness.Panel.Customers.Count);
+    }
 }

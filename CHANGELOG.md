@@ -6,6 +6,18 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-21
+
+### Added
+
+- Login details are supported (`provisioningPanelLogin`). They carry the e-mail address of the owning login as the user name, no password (the panel never reveals one), the domain of the first website, the server address and the panel address.
+- The package listing is supported (`provisioningPanelPackages`). It lists the plans of the organisation by name, with no limits, and leaves out a plan with an empty name or a name an earlier plan already has.
+- A create or a listing for the reseller level is refused as `Other` without any request, so a reseller request never ends in a customer organisation made in its place.
+
+### Changed
+
+- Finding the owning login is done in one place and shared by the password change and the login details. The client lists logins with their e-mail addresses instead of identifiers only.
+
 ## [1.2.0]
 
 ### Changed
