@@ -6,6 +6,18 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0]
+
+### Changed
+
+- The plugin is built on Hostpanel.Sdk 3.11.0.
+- The address of the panel is built by the SDK's `PanelServerAddress` and no longer by a copy in the endpoint. Without a saved
+  port the address carries none, so it stays the ordinary web port of its scheme (443 over HTTPS, 80 over plain HTTP). The
+  plugin still refuses a host name that is too long or holds a character that cannot be sent, and any address the SDK
+  refuses, as the address setting. The unused port range constants are removed, and a test pins the brackets of an IPv6
+  literal.
+- `minHostVersion` is now 0.8.0, the first host release that ships Hostpanel.Sdk 3.11.0. The plugin calls `PanelServerAddress`, which is new in 3.11.0, and an older host does not have it, so the call would fail there with a missing type error.
+
 ## [1.1.0]
 
 ### Added

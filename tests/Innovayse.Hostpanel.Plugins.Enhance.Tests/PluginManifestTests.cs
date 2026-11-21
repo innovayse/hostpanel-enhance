@@ -259,12 +259,13 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The plugin asks the transport for the client of a server, which needs SDK 3.7.0 and so a host of 0.5.0 or later.
-    /// On an older host the call fails with a missing method error.
+    /// The plugin asks the transport for the client of a server (SDK 3.7.0) and builds the server address with
+    /// <c>PanelServerAddress</c> (SDK 3.11.0), so it needs a host of 0.8.0 or later, the first that ships SDK 3.11.0.
+    /// On an older host the call fails with a missing type or method error.
     /// </summary>
     [Fact]
     public void Manifest_MinHostVersion_IsTheFirstHostThatShipsTheSdkMembersTheCodeCalls()
     {
-        Assert.Equal("0.5.0", Load().MinHostVersion);
+        Assert.Equal("0.8.0", Load().MinHostVersion);
     }
 }
