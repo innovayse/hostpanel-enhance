@@ -249,7 +249,7 @@ internal sealed class EnhanceApiClient : IEnhanceApi
     /// <inheritdoc/>
     public async Task<EnhanceReply<Guid>> FindLoginAsync(Guid customerId, string email, CancellationToken ct)
     {
-        var listed = await ReadLoginsAsync(customerId, ct);
+        var listed = await ListLoginsAsync(customerId, ct);
         if (!listed.TryGetValue(out var logins))
         {
             return EnhanceReply<Guid>.Failure(listed.Status);
@@ -263,12 +263,15 @@ internal sealed class EnhanceApiClient : IEnhanceApi
     }
 
     /// <inheritdoc/>
-    public async Task<EnhanceReply<IReadOnlyList<Guid>>> ListLoginIdsAsync(Guid customerId, CancellationToken ct)
+    public Task<EnhanceReply<IReadOnlyList<EnhanceLogin>>> ListLoginsAsync(Guid customerId, CancellationToken ct)
     {
-        var listed = await ReadLoginsAsync(customerId, ct);
-        return listed.TryGetValue(out var logins)
-            ? EnhanceReply<IReadOnlyList<Guid>>.Success(logins.Select(login => login.Id).ToList(), listed.Status)
-            : EnhanceReply<IReadOnlyList<Guid>>.Failure(listed.Status);
+        return ReadAllAsync<EnhanceLoginWire, EnhanceLogin>(
+            EnhanceOperation.LoginFind,
+            EnhanceRoutes.LoginsOf(customerId),
+            null,
+            EnhanceNotFoundMeaning.Resource,
+            EnhanceWireMapper.ToLogin,
+            ct);
     }
 
     /// <inheritdoc/>
@@ -543,29 +546,6 @@ internal sealed class EnhanceApiClient : IEnhanceApi
         return reply.TryGetValue(out var body)
             ? EnhanceReply<Guid>.Success(Read<EnhanceCreatedGuidWire>(call, body).Id, reply.Status)
             : EnhanceReply<Guid>.Failure(reply.Status);
-    }
-
-    /// <summary>
-    /// Reads every login registered for a customer organisation.
-    /// </summary>
-    /// <param name="customerId">
-    /// The identifier of the customer organisation.
-    /// </param>
-    /// <param name="ct">
-    /// Cancellation token.
-    /// </param>
-    /// <returns>
-    /// The logins as the panel wrote them, or the status the panel refused with.
-    /// </returns>
-    private Task<EnhanceReply<IReadOnlyList<EnhanceLoginWire>>> ReadLoginsAsync(Guid customerId, CancellationToken ct)
-    {
-        return ReadAllAsync<EnhanceLoginWire, EnhanceLoginWire>(
-            EnhanceOperation.LoginFind,
-            EnhanceRoutes.LoginsOf(customerId),
-            null,
-            EnhanceNotFoundMeaning.Resource,
-            wire => wire,
-            ct);
     }
 
     /// <summary>

@@ -55,6 +55,27 @@ public sealed class EnhanceSsoAndUsageTests
     }
 
     /// <summary>
+    /// A target path is ignored: the panel's login link has no deep link, so the same link is issued and the same
+    /// requests are sent as without one.
+    /// </summary>
+    [Fact]
+    public async Task CreateSsoLink_WithTargetPath_IssuesTheSameLinkWithTheSameRequests()
+    {
+        var customer = Harness.Panel.AddCustomer("acme01");
+        var plain = await Harness.Provider.CreateSsoLinkAsync(Sso(customer), CancellationToken.None);
+        var plainRequests = Harness.Panel.Requests.Select(request => request.Path).ToList();
+        Harness.Panel.Requests.Clear();
+
+        var targeted = await Harness.Provider.CreateSsoLinkAsync(
+            Sso(customer) with { TargetPath = "/websites" },
+            CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, targeted.Outcome);
+        Assert.Equal(plain.Url, targeted.Url);
+        Assert.Equal(plainRequests, Harness.Panel.Requests.Select(request => request.Path).ToList());
+    }
+
+    /// <summary>
     /// An account without an owner has nobody to sign in as, so the link is refused with the catch-all reason.
     /// </summary>
     [Fact]

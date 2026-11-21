@@ -50,6 +50,20 @@ internal static class EnhanceWireMapper
     }
 
     /// <summary>
+    /// Maps a login.
+    /// </summary>
+    /// <param name="wire">
+    /// The login.
+    /// </param>
+    /// <returns>
+    /// The login.
+    /// </returns>
+    public static EnhanceLogin ToLogin(EnhanceLoginWire wire)
+    {
+        return new EnhanceLogin(wire.Id, wire.Email);
+    }
+
+    /// <summary>
     /// Maps a plan.
     /// </summary>
     /// <param name="wire">

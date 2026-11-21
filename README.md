@@ -8,7 +8,7 @@ A provisioning plugin for [Hostpanel](https://github.com/innovayse/hostpanel) th
 separate .NET class library that references only the published `Hostpanel.Sdk` package and implements
 `IProvisioningPanelPlugin`.
 
-- Plugin id: `enhance`, type `Provisioning`, capability `provisioningPanel`, server module `enhance`, manifest version 2.
+- Plugin id: `enhance`, type `Provisioning`, capabilities `provisioningPanel`, `provisioningPanelLogin` and `provisioningPanelPackages`, server module `enhance`, manifest version 2.
 - SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Host: Hostpanel 0.8.0 or later, the first release that ships the SDK members the plugin calls (SDK 3.11.0, for `PanelServerAddress`).
 - Target: `net8.0`.
@@ -30,8 +30,11 @@ its customer organisation.
 | Change package | `GET customers/{id}/subscriptions`, `GET plans`, `PATCH orgs/{id}/subscriptions/{subscription}` with `planId` | The plan is the one named exactly as the host sends it. An account already on it is `AlreadyApplied`, answered before the plan list is read. |
 | Change password | `GET orgs/{id}`, `GET orgs/{id}/logins`, `PUT v2/logins/{login}/password` | Sets the password of the login named by the `ownerLoginId` of the account's organisation record (the API description's "Set password for login", for administrators), but only when that login is one of the logins registered for the organisation; any other owner is refused as `Other`, because a login can belong to other organisations and its password would change for all of them. The password travels in the body only. A password the plugin cannot send, or that the panel rejects, is `PasswordRejected`; an organisation without an owner is refused as `Other`. A repeat sets the same password again and is a success. |
 | Single sign on | `GET orgs/{id}`, `GET members/{id}/sso` | The link is Enhance's own one time sign in link for the member named by the `ownerId` of the account's organisation record. The plugin hands on only an https address on the panel host and port and raises anything else. The link is a secret and is never logged. |
+| Login details | `GET orgs/{id}`, `GET orgs/{id}/logins`, `GET orgs/{id}/websites` | The user name is the e-mail address of the owning login (the `ownerLoginId` of the organisation record, accepted only when it is one of the logins registered for the organisation), which is the name an Enhance login signs in with. The password is never reported, because the panel never reveals one. The domain is the first website, the server address is the one saved on the server, and the sign in address is the panel's plain address. An organisation without an owning login is refused as `Other`. |
+| List packages | `GET orgs/{id}/plans` | The plans of the organisation by name. No limit is reported, because the plan listing carries no resource limits the plugin has checked against the API description. A plan with an empty name, and a plan whose name an earlier plan already has, is left out, so the names are unique. |
 | Usage | `GET customers/{id}/subscriptions`, `GET subscriptions/{id}/bandwidth` | Disk used and the disk quota from the `diskspace` resource of the subscription (megabytes, reported in bytes), the traffic used this month in bytes, and the traffic quota from the `transfer` resource of the subscription (read in megabytes, see the assumptions below). |
 | Test connection | `GET customers?limit=1`, `GET version` | Never throws for a panel that cannot be reached. The account count is the total the panel reports for customers. |
+| Reseller level | none | The plugin makes ordinary customer organisations only. A create or a listing for the reseller level is refused as `Other` without any request, and never answered with a customer organisation in its place. |
 | List accounts | `GET customers`, `GET websites`, `GET customers/{id}/subscriptions` | Pages of 25 in reference order; the cursor is the reference of the last account of the page. Deleted customers are left out, and an account that vanished while it was read is skipped. The customer listing of Enhance takes an offset and a limit and cannot start after a key, so every page reads the whole listing of the organisation (up to 100 pages of 100 customers, and a longer listing is raised as a failure, never cut short) and cuts the page after the cursor from it. That keeps the listing complete and free of repeats while accounts come and go, at the price of one full read per page. |
 
 All calls go through the host's `IPanelTransport`; the plugin never creates its own `HttpClient`. Each request uses a
@@ -148,6 +151,10 @@ The tests run against a fake panel written from the OpenAPI description at https
 The tests run against a fake panel written from the API description at https://apidocs.enhance.com/, not against a real
 one. Check these on a test panel before the first release:
 
+- The plan record is read only for its identifier and name. Whether it carries resource limits, and in which unit, is not confirmed from the API description (the page is a script rendered Swagger view that could not be read for this release), so the package listing reports no limits.
+- The sign in address of the login details is the panel root. The path of Enhance's sign in page is not confirmed, so none is added.
+- The single sign on link has no documented redirect target, so the target path of the host is ignored and the link opens the panel's landing page.
+- The status values a website or an organisation passes through while the panel is still working on it are not confirmed, so no operation answers Pending and the usage reports no inode, mailbox, database or domain counts. Each is added once a panel shows the exact names.
 - The API answers below `/api/` on the control panel host name. The description does not name its server.
 - `GET customers` honours `search` (part of a name, any case), `offset` and `limit` with 100 per page, and a customer name
   is unique, because the name is the key of an account.

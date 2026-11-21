@@ -2,6 +2,7 @@ using System.Net;
 using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Hostpanel.Sdk.Plugins.Results;
 using Innovayse.Hostpanel.Plugins.Enhance.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Enhance.Domain;
 using Innovayse.Hostpanel.Plugins.Enhance.Domain.Enums;
@@ -33,7 +34,8 @@ namespace Innovayse.Hostpanel.Plugins.Enhance.Application;
 /// retries.
 /// </para>
 /// </remarks>
-public sealed class EnhanceProvisioningProvider : ProvisioningProviderBase, IProvisioningPanelPlugin
+public sealed class EnhanceProvisioningProvider
+    : ProvisioningProviderBase, IProvisioningPanelLoginPlugin, IProvisioningPanelPackagesPlugin
 {
     /// <summary>
     /// The plugin id as declared in plugin.json.
@@ -99,6 +101,17 @@ public sealed class EnhanceProvisioningProvider : ProvisioningProviderBase, IPro
     /// <inheritdoc/>
     public async Task<PanelCreateResult> CreateAccountAsync(PanelCreateAccountContext context, CancellationToken ct)
     {
+        // A reseller is never answered with a customer organisation in its place.
+        if (!EnhanceAccountLevels.IsServed(context.Level))
+        {
+            Logger.LogWarning(
+                "Create refused for service {ServiceId} on server {ServerId}: the account level {Level} is not served.",
+                context.Service.ServiceId,
+                context.Server.ServerId,
+                context.Level);
+            return PanelCreateResult.Refused(PanelRefusalReason.Other);
+        }
+
         if (!EnhanceCreateInputs.TryBuildLogin(context, out var login, out var invalid))
         {
             Logger.LogWarning(
@@ -241,24 +254,13 @@ public sealed class EnhanceProvisioningProvider : ProvisioningProviderBase, IPro
             PanelActionResult.NotFound(),
             async (api, customer) =>
             {
-                // The panel's record of the organisation names the owning login, so no login is picked by guessing.
-                if (customer.OwnerLoginId is not { } loginId)
+                var owner = await EnhanceOwnerLogin.FindAsync(api, customer, ct);
+                if (!owner.TryGetValue(out var login))
                 {
-                    return PanelActionResult.Refused(PanelRefusalReason.Other);
+                    return PanelActionResult.Refused(EnhanceRefusals.ForOther(owner.Status));
                 }
 
-                var registered = await api.ListLoginIdsAsync(customer.Id, ct);
-                if (!registered.TryGetValue(out var loginIds))
-                {
-                    return PanelActionResult.Refused(EnhanceRefusals.ForOther(registered.Status));
-                }
-
-                if (!loginIds.Contains(loginId))
-                {
-                    return PanelActionResult.Refused(PanelRefusalReason.Other);
-                }
-
-                var status = await api.SetLoginPasswordAsync(loginId, context.NewPassword, ct);
+                var status = await api.SetLoginPasswordAsync(login.Id, context.NewPassword, ct);
                 return EnhanceStatuses.Succeeded(status)
                     ? PanelActionResult.Done()
                     : PanelActionResult.Refused(EnhanceRefusals.ForPasswordChange(status));
@@ -327,6 +329,69 @@ public sealed class EnhanceProvisioningProvider : ProvisioningProviderBase, IPro
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// The user name is the e-mail address of the owning login, which is the name an Enhance login signs in with. The
+    /// panel never reveals a password, so there is none. The sign in address is the panel's own plain address, because
+    /// the plugin has not verified a deeper sign in path (see the README). The domain is that of the first website. A
+    /// login with no e-mail address has no user name to give, which the SDK contract does not allow to be empty, so
+    /// the details are refused as <see cref="PanelRefusalReason.Other"/>.
+    /// </remarks>
+    public Task<ValueResult<PanelLoginDetails, PanelRefusalReason>> GetLoginDetailsAsync(
+        PanelAccountContext context,
+        CancellationToken ct)
+    {
+        return OnAccountAsync(
+            context.Server,
+            context.Service,
+            ValueResult<PanelLoginDetails, PanelRefusalReason>.Refused,
+            ValueResult<PanelLoginDetails, PanelRefusalReason>.NotFound(),
+            async (api, customer) =>
+            {
+                var owner = await EnhanceOwnerLogin.FindAsync(api, customer, ct);
+                if (!owner.TryGetValue(out var login))
+                {
+                    return ValueResult<PanelLoginDetails, PanelRefusalReason>.Refused(
+                        EnhanceRefusals.ForOther(owner.Status));
+                }
+
+                if (string.IsNullOrWhiteSpace(login.Email))
+                {
+                    return ValueResult<PanelLoginDetails, PanelRefusalReason>.Refused(PanelRefusalReason.Other);
+                }
+
+                var websites = await api.ListWebsitesAsync(customer.Id, ct);
+                if (!websites.TryGetValue(out var sites))
+                {
+                    return ValueResult<PanelLoginDetails, PanelRefusalReason>.Refused(
+                        EnhanceRefusals.ForOther(websites.Status));
+                }
+
+                return ValueResult<PanelLoginDetails, PanelRefusalReason>.Done(
+                    new PanelLoginDetails(
+                        login.Email,
+                        null,
+                        sites.FirstOrDefault()?.Domain,
+                        context.Server.IpAddress,
+                        api.ControlPanelUrl));
+            },
+            ct);
+    }
+
+    /// <inheritdoc/>
+    public async Task<ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>> ListPackagesAsync(
+        PanelListPackagesContext context,
+        CancellationToken ct)
+    {
+        var api = ApiFor(context.Server);
+        var plans = await api.ListPlansAsync(ct);
+        return plans.TryGetValue(out var listed)
+            ? ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>.Done(
+                EnhancePackageMapper.ToPackages(listed))
+            : ValueResult<IReadOnlyList<PanelPackageDetails>, PanelRefusalReason>.Refused(
+                EnhanceRefusals.ForOther(plans.Status));
+    }
+
+    /// <inheritdoc/>
     public async Task<PanelConnectionTestResult> TestConnectionAsync(
         PanelTestConnectionContext context,
         CancellationToken ct)
@@ -381,6 +446,12 @@ public sealed class EnhanceProvisioningProvider : ProvisioningProviderBase, IPro
     /// </remarks>
     public async Task<PanelAccountListResult> ListAccountsAsync(PanelListAccountsContext context, CancellationToken ct)
     {
+        // The plugin holds customer organisations only, so a reseller listing would show the wrong accounts.
+        if (!EnhanceAccountLevels.IsServed(context.Level))
+        {
+            return PanelAccountListResult.Refused(PanelRefusalReason.Other);
+        }
+
         var api = ApiFor(context.Server);
         var listed = await api.ListCustomersAsync(ct);
         if (!listed.TryGetValue(out var customers))

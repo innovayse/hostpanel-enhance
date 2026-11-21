@@ -165,7 +165,7 @@ public interface IEnhanceApi
     Task<EnhanceReply<Guid>> FindLoginAsync(Guid customerId, string email, CancellationToken ct);
 
     /// <summary>
-    /// Lists the identifiers of the logins registered for a customer organisation.
+    /// Lists the logins registered for a customer organisation.
     /// </summary>
     /// <param name="customerId">
     /// The identifier of the customer organisation.
@@ -174,9 +174,9 @@ public interface IEnhanceApi
     /// Cancellation token.
     /// </param>
     /// <returns>
-    /// The identifiers of the logins, or a refusal.
+    /// The logins, or a refusal.
     /// </returns>
-    Task<EnhanceReply<IReadOnlyList<Guid>>> ListLoginIdsAsync(Guid customerId, CancellationToken ct);
+    Task<EnhanceReply<IReadOnlyList<EnhanceLogin>>> ListLoginsAsync(Guid customerId, CancellationToken ct);
 
     /// <summary>
     /// Lists the members of a customer organisation.

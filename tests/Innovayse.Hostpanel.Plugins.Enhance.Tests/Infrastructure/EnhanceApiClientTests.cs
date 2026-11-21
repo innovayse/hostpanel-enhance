@@ -700,21 +700,21 @@ public sealed class EnhanceApiClientTests
     }
 
     /// <summary>
-    /// The identifiers of the logins registered for a customer are listed, and a login of another customer is not among
+    /// The logins registered for a customer are listed with their e-mail addresses, and a login of another customer is not among
     /// them.
     /// </summary>
     [Fact]
-    public async Task ListLoginIdsAsync_ListsOnlyTheLoginsOfTheCustomer()
+    public async Task ListLoginsAsync_ListsOnlyTheLoginsOfTheCustomer()
     {
         var customer = _panel.AddCustomer("acme01", FakeParts.None);
         var other = _panel.AddCustomer("other01", FakeParts.None);
         var own = _panel.AddLogin(customer, "owner@example.test");
         _panel.AddLogin(other, "stranger@example.test");
 
-        var listed = await Client().ListLoginIdsAsync(customer.Id, CancellationToken.None);
+        var listed = await Client().ListLoginsAsync(customer.Id, CancellationToken.None);
 
-        Assert.True(listed.TryGetValue(out var loginIds));
-        Assert.Equal(new[] { own.Id }, loginIds.ToArray());
+        Assert.True(listed.TryGetValue(out var logins));
+        Assert.Equal(new[] { new EnhanceLogin(own.Id, "owner@example.test") }, logins.ToArray());
     }
 
     /// <summary>
