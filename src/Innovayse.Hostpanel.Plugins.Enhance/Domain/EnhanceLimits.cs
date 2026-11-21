@@ -59,14 +59,4 @@ public static class EnhanceLimits
     /// a few hundred accounts takes only a few pages.
     /// </summary>
     public const int AccountsPerPage = 25;
-
-    /// <summary>
-    /// The lowest TCP port a server address may carry.
-    /// </summary>
-    public const int PortMin = 1;
-
-    /// <summary>
-    /// The highest TCP port a server address may carry.
-    /// </summary>
-    public const int PortMax = 65535;
 }

@@ -24,6 +24,17 @@ public sealed class EnhanceEndpoint
     private const string ApiPath = "api/";
 
     /// <summary>
+    /// The port a panel reached over HTTPS answers on when the server record holds none: the panel is served on the
+    /// ordinary web port of its scheme, and the address is built without a port in that case.
+    /// </summary>
+    private const int SecureDefaultPort = 443;
+
+    /// <summary>
+    /// The port a panel reached over plain HTTP answers on when the server record holds none.
+    /// </summary>
+    private const int PlainDefaultPort = 80;
+
+    /// <summary>
     /// The access token of the organisation.
     /// </summary>
     private readonly string _token;
@@ -115,7 +126,9 @@ public sealed class EnhanceEndpoint
     }
 
     /// <summary>
-    /// Builds the address of the panel from the host name, the port and the SSL setting of the server record.
+    /// Builds the address of the panel from the host name, the port and the SSL setting of the server record, with
+    /// <see cref="PanelServerAddress"/>. The host name must also be short enough and free of characters that cannot be
+    /// sent, which the SDK does not check.
     /// </summary>
     /// <param name="server">
     /// The server the host saved.
@@ -128,16 +141,18 @@ public sealed class EnhanceEndpoint
     /// </exception>
     private static Uri PanelAddressOf(PanelServerConnection server)
     {
-        var host = server.Hostname;
-        var hostKind = Uri.CheckHostName(host);
-        var usableHost = EnhanceText.IsSendable(host, EnhanceLimits.DomainMaxLength)
-            && hostKind is UriHostNameType.Dns or UriHostNameType.IPv4 or UriHostNameType.IPv6;
-        if (!usableHost || server.Port is < EnhanceLimits.PortMin or > EnhanceLimits.PortMax)
+        if (!EnhanceText.IsSendable(server.Hostname, EnhanceLimits.DomainMaxLength))
         {
             throw new EnhanceServerSettingException(EnhanceServerSetting.Address);
         }
 
-        var scheme = server.UseSsl ? Uri.UriSchemeHttps : Uri.UriSchemeHttp;
-        return new UriBuilder(scheme, host, server.Port ?? -1).Uri;
+        try
+        {
+            return PanelServerAddress.BaseUri(server, server.UseSsl ? SecureDefaultPort : PlainDefaultPort);
+        }
+        catch (ArgumentException)
+        {
+            throw new EnhanceServerSettingException(EnhanceServerSetting.Address);
+        }
     }
 }

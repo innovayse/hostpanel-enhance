@@ -84,6 +84,17 @@ public sealed class EnhanceEndpointTests
     }
 
     /// <summary>
+    /// An IPv6 literal is written in brackets, the way the SDK builds the address of a server.
+    /// </summary>
+    [Fact]
+    public void Create_Ipv6Host_IsBracketed()
+    {
+        var endpoint = EnhanceEndpoint.Create(Record(host: "2001:db8::1", port: 8443));
+
+        Assert.Equal("https://[2001:db8::1]:8443/", endpoint.PanelAddress.ToString());
+    }
+
+    /// <summary>
     /// The authorization header is a bearer header with the token, and the endpoint prints the address only.
     /// </summary>
     [Fact]
@@ -178,6 +189,7 @@ public sealed class EnhanceEndpointTests
             Record(host: "enhance.example.test/path"),
             Record(host: "enhance.example.test\n"),
             Record(host: "enhance.example.test?x=1"),
+            Record(host: "enhance%2eexample.test"),
             Record(host: "user@enhance.example.test"),
             Record(port: 0),
             Record(port: 65536),
