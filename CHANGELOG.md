@@ -6,6 +6,19 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-11-25
+
+### Fixed
+
+- A sign in link that is not an https address on the panel itself (another host, another port, plain http, user
+  information, or no address) is now a refusal with the reason `Other`, like the other sign in refusals, instead of an
+  exception that the host answers with a gateway error. The link is not logged; the log says only that it was not handed on.
+
+### Changed
+
+- The tests now cover a link answer that is not JSON, which still throws without repeating the body, and a link on
+  another host through the whole plugin.
+
 ## [1.3.0] - 2026-11-21
 
 ### Added

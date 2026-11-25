@@ -116,6 +116,12 @@ internal sealed class FakeEnhancePanel : HttpMessageHandler
     public string? LinkOverride { get; set; }
 
     /// <summary>
+    /// Gets or sets a body the sign in link request answers as it is, without encoding it as a JSON text;
+    /// <see langword="null"/> answers the address of <see cref="LinkOverride"/> or <see cref="LoginLink"/>.
+    /// </summary>
+    public string? LinkBody { get; set; }
+
+    /// <summary>
     /// Adds a customer organisation with the parts of an account the test asks for.
     /// </summary>
     /// <param name="name">
@@ -714,7 +720,7 @@ internal sealed class FakeEnhancePanel : HttpMessageHandler
                 return SetOwner(customer, json);
             case FakeRoute.LoginLink:
                 return customer.Members.Any(member => member.Id.ToString() == parts[3])
-                    ? Reply(HttpStatusCode.Created, JsonSerializer.Serialize(LinkOverride ?? LoginLink))
+                    ? Reply(HttpStatusCode.Created, LinkBody ?? JsonSerializer.Serialize(LinkOverride ?? LoginLink))
                     : Reply(HttpStatusCode.NotFound, string.Empty);
             default:
                 return HandleSubscriptionOrWebsiteRoute(route, customer, parts, query, json);
