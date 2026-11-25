@@ -1,6 +1,7 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Provisioning;
+using Innovayse.Hostpanel.Plugins.Enhance.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Enhance.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Enhance.Tests.Support;
 using Innovayse.Hostpanel.Plugins.Enhance.Tests.Support.Enums;
@@ -90,10 +91,11 @@ public sealed class EnhanceSsoAndUsageTests
     }
 
     /// <summary>
-    /// A link that is not an https address on the panel is never handed on: the plugin raises it instead.
+    /// A link that is not an https address on the panel is never handed on: it is a refusal for another reason, the log
+    /// says the link was not handed on, and neither the log nor the result holds the link.
     /// </summary>
     [Fact]
-    public async Task CreateSsoLink_LinkNotOnThePanel_Throws()
+    public async Task CreateSsoLink_LinkNotOnThePanel_IsRefusedAsOther()
     {
         var customer = Harness.Panel.AddCustomer("acme01");
         var unsafeLinks = new[]
@@ -110,11 +112,35 @@ public sealed class EnhanceSsoAndUsageTests
         {
             Harness.Panel.LinkOverride = link;
 
-            var failure = await Assert.ThrowsAsync<EnhanceProtocolException>(
-                () => Harness.Provider.CreateSsoLinkAsync(Sso(customer), CancellationToken.None));
+            var result = await Harness.Provider.CreateSsoLinkAsync(Sso(customer), CancellationToken.None);
 
-            Assert.DoesNotContain(FakeEnhancePanel.OneTimeKey, failure.Message, StringComparison.Ordinal);
+            Assert.Equal(PanelOperationOutcome.Refused, result.Outcome);
+            Assert.Equal(PanelRefusalReason.Other, result.Reason);
+            Assert.Null(result.Url);
+            Assert.DoesNotContain(FakeEnhancePanel.OneTimeKey, result.ToString(), StringComparison.Ordinal);
         }
+
+        Assert.Contains(Harness.Log.Lines, message => message.Contains("not handed on", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            Harness.Log.Lines,
+            message => message.Contains(FakeEnhancePanel.OneTimeKey, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A link answer that is not JSON is not an answer: the call throws, and the message repeats neither the
+    /// body nor the key.
+    /// </summary>
+    [Fact]
+    public async Task CreateSsoLink_AnswerIsNotJson_Throws()
+    {
+        var customer = Harness.Panel.AddCustomer("acme01");
+        Harness.Panel.LinkBody = "<html>" + FakeEnhancePanel.OneTimeKey + "</html>";
+
+        var failure = await Assert.ThrowsAsync<EnhanceProtocolException>(
+            () => Harness.Provider.CreateSsoLinkAsync(Sso(customer), CancellationToken.None));
+
+        Assert.Equal(EnhanceFailureKind.MalformedAnswer, failure.Kind);
+        Assert.DoesNotContain(FakeEnhancePanel.OneTimeKey, failure.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

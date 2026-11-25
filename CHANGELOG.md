@@ -6,6 +6,21 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-11-25
+
+### Fixed
+
+- A sign in link that is not an https address on the panel itself (another host, another port, plain http, user
+  information, or no address) is now a refusal with the reason `Other`, like the other sign in refusals, instead of an
+  exception that the host answers with a gateway error. The link is not logged; the log says only that it was not handed on.
+
+### Changed
+
+- The tests now cover a link answer that is not JSON, which still throws without repeating the body, and a link on
+  another host through the whole plugin.
+- `minHostVersion` is now 0.9.0. The 1.3.0 entry named 0.8.0, but that host ships Hostpanel.Sdk 3.10.0, and a host refuses a
+  plugin built on a newer SDK than its own, so 0.9.0 is the first host release that can load this plugin.
+
 ## [1.3.0] - 2026-11-21
 
 ### Added

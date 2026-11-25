@@ -41,11 +41,6 @@ public enum EnhanceFailureKind
     MalformedAnswer = 6,
 
     /// <summary>
-    /// The sign in link the panel issued is not an https address on the panel itself.
-    /// </summary>
-    UnsafeLink = 7,
-
-    /// <summary>
     /// A customer the create made could not be removed after the create was refused, so what the panel holds is
     /// unknown.
     /// </summary>

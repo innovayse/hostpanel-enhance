@@ -515,8 +515,8 @@ public sealed class EnhanceApiClientTests
     }
 
     /// <summary>
-    /// The sign in link is returned when it is an https address on the panel (host and port), and the plugin raises
-    /// anything else without repeating it.
+    /// The sign in link is returned when it is an https address on the panel (host and port), and anything else is a
+    /// refusal that does not hand the address on.
     /// </summary>
     [Fact]
     public async Task CreateLoginLinkAsync_AcceptsOnlyAnHttpsAddressOnThePanel()
@@ -539,11 +539,9 @@ public sealed class EnhanceApiClientTests
         {
             _panel.LinkOverride = other;
 
-            var failure = await Assert.ThrowsAsync<EnhanceProtocolException>(
-                () => Client().CreateLoginLinkAsync(customer.Id, member.Id, CancellationToken.None));
+            var refused = await Client().CreateLoginLinkAsync(customer.Id, member.Id, CancellationToken.None);
 
-            Assert.Equal(EnhanceFailureKind.UnsafeLink, failure.Kind);
-            Assert.DoesNotContain(FakeEnhancePanel.OneTimeKey, failure.Message, StringComparison.Ordinal);
+            Assert.False(refused.TryGetValue(out _));
         }
     }
 

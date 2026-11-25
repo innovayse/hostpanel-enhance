@@ -321,10 +321,6 @@ internal sealed class EnhanceApiClient : IEnhanceApi
     }
 
     /// <inheritdoc/>
-    /// <exception cref="EnhanceProtocolException">
-    /// The answer is not an https address on the panel itself (same host and port), which is the only kind of link the
-    /// plugin hands on.
-    /// </exception>
     public async Task<EnhanceReply<string>> CreateLoginLinkAsync(Guid customerId, Guid memberId, CancellationToken ct)
     {
         var call = new EnhanceCall(
@@ -346,10 +342,11 @@ internal sealed class EnhanceApiClient : IEnhanceApi
             && address.Port == _endpoint.PanelAddress.Port;
         if (!onPanel)
         {
-            throw Failure(
-                call.Operation,
-                EnhanceFailureKind.UnsafeLink,
-                "the link is not an https address on the panel");
+            // Never the link itself: it is a secret. The refusal carries the status the panel answered with.
+            _logger.LogWarning(
+                "Enhance {Operation} answered a link that is not an https address on the panel; it is not handed on.",
+                call.Operation);
+            return EnhanceReply<string>.Failure(reply.Status);
         }
 
         return EnhanceReply<string>.Success(link, reply.Status);
