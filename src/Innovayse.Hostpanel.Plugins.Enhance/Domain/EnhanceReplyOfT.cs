@@ -5,9 +5,9 @@ namespace Innovayse.Hostpanel.Plugins.Enhance.Domain;
 
 /// <summary>
 /// How Enhance answered a request that returns a value: the value, or the final refusal status (or the status of an
-/// answer whose value the plugin will not hand on, such as a sign in link that is not on the panel). A failure that leaves
-/// the outcome unknown (a rejected token, a busy panel, an answer that is not the API's) is never a reply; it is an
-/// exception.
+/// answer whose value the plugin will not hand on, such as a sign in link that is not on the panel). A failure that
+/// leaves the outcome unknown (a rejected token, a busy panel, an answer that is not the API's) is never a reply; it
+/// is an exception.
 /// </summary>
 /// <typeparam name="T">
 /// The kind of value a successful answer carries.

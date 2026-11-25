@@ -127,8 +127,8 @@ public sealed class EnhanceSsoAndUsageTests
     }
 
     /// <summary>
-    /// A link answer that is not JSON is not an answer: the call throws, and the message repeats neither the body nor the
-    /// key.
+    /// A link answer that is not JSON is not an answer: the call throws, and the message repeats neither the
+    /// body nor the key.
     /// </summary>
     [Fact]
     public async Task CreateSsoLink_AnswerIsNotJson_Throws()

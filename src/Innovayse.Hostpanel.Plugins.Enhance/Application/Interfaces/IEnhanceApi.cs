@@ -257,7 +257,8 @@ public interface IEnhanceApi
     /// </param>
     /// <returns>
     /// The absolute https address on the panel, which is a secret, or a refusal. An answer that is not an https address
-    /// on the panel itself (same host and port, no user information) is a refusal too, never a link the plugin hands on.
+    /// on the panel itself (same host and port, no user information) is a refusal too, never a link the plugin hands
+    /// on.
     /// </returns>
     Task<EnhanceReply<string>> CreateLoginLinkAsync(Guid customerId, Guid memberId, CancellationToken ct);
 
