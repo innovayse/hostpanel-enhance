@@ -178,9 +178,9 @@ public sealed class EnhanceFailureTests
                 new PanelListAccountsContext(noToken, null),
                 CancellationToken.None));
 
-        Assert.Equal(EnhanceServerSetting.Token, tokenFailure.Setting);
+        Assert.Equal(EnhanceServerSetting.TokenMissing, tokenFailure.Setting);
         Assert.Equal(EnhanceServerSetting.Organisation, organisationFailure.Setting);
-        Assert.Equal(EnhanceServerSetting.Token, listFailure.Setting);
+        Assert.Equal(EnhanceServerSetting.TokenMissing, listFailure.Setting);
         Assert.DoesNotContain("acme", organisationFailure.Message, StringComparison.Ordinal);
         Assert.Empty(harness.Panel.Requests);
     }

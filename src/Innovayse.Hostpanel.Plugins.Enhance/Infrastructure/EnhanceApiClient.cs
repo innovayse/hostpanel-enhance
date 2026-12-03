@@ -118,7 +118,7 @@ internal sealed class EnhanceApiClient : IEnhanceApi
     }
 
     /// <inheritdoc/>
-    public string ControlPanelUrl => _endpoint.PanelAddress.ToString();
+    public string ControlPanelUrl => _endpoint.ClientAddress.ToString();
 
     /// <inheritdoc/>
     public async Task<EnhanceReply<string>> GetVersionAsync(CancellationToken ct)

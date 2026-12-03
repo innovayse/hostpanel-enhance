@@ -51,9 +51,13 @@ public sealed class EnhanceEndpoint
     /// <param name="token">
     /// The access token. Secret.
     /// </param>
-    private EnhanceEndpoint(Uri panelAddress, Guid organisationId, string token)
+    /// <param name="clientAddress">
+    /// The address of the panel as a client sees it.
+    /// </param>
+    private EnhanceEndpoint(Uri panelAddress, Uri clientAddress, Guid organisationId, string token)
     {
         PanelAddress = panelAddress;
+        ClientAddress = clientAddress;
         ApiRoot = new Uri(panelAddress, ApiPath);
         OrganisationId = organisationId;
         _token = token;
@@ -63,6 +67,12 @@ public sealed class EnhanceEndpoint
     /// Gets the address of the panel: scheme, host and, when the server record has one, the port.
     /// </summary>
     public Uri PanelAddress { get; }
+
+    /// <summary>
+    /// Gets the address of the panel to show a client, such as its sign in page: the server's public host name when the
+    /// operator saved one, otherwise <see cref="PanelAddress"/>. Never used to send a request.
+    /// </summary>
+    public Uri ClientAddress { get; }
 
     /// <summary>
     /// Gets the address every API path is relative to.
@@ -84,12 +94,17 @@ public sealed class EnhanceEndpoint
     /// The endpoint, when the record holds a usable token, organisation and address.
     /// </returns>
     /// <exception cref="EnhanceServerSettingException">
-    /// The token is missing or unusable, the account id is not an organisation identifier, or the host name or the port
-    /// cannot name a panel. Nothing is sent.
+    /// The token is missing (<see cref="EnhanceServerSetting.TokenMissing"/>) or unusable, the account id is not an
+    /// organisation identifier, or the host name or the port cannot name a panel. Nothing is sent.
     /// </exception>
     public static EnhanceEndpoint Create(PanelServerConnection server)
     {
         var token = server.ApiToken;
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            throw new EnhanceServerSettingException(EnhanceServerSetting.TokenMissing);
+        }
+
         if (!EnhanceText.IsSendable(token, EnhanceLimits.TokenMaxLength) || token.Any(char.IsWhiteSpace))
         {
             throw new EnhanceServerSettingException(EnhanceServerSetting.Token);
@@ -100,7 +115,8 @@ public sealed class EnhanceEndpoint
             throw new EnhanceServerSettingException(EnhanceServerSetting.Organisation);
         }
 
-        return new EnhanceEndpoint(PanelAddressOf(server), organisation, token);
+        var panelAddress = PanelAddressOf(server);
+        return new EnhanceEndpoint(panelAddress, ClientAddressOf(server, panelAddress), organisation, token);
     }
 
     /// <summary>
@@ -153,6 +169,37 @@ public sealed class EnhanceEndpoint
         catch (ArgumentException)
         {
             throw new EnhanceServerSettingException(EnhanceServerSetting.Address);
+        }
+    }
+
+    /// <summary>
+    /// Builds the address a client is shown. When the operator saved a separate public host name, the client is shown
+    /// that name with the same scheme and port; a public name that cannot name a panel is ignored rather than failing
+    /// the operation, because it is only displayed and the API address is still good.
+    /// </summary>
+    /// <param name="server">
+    /// The server the host saved.
+    /// </param>
+    /// <param name="panelAddress">
+    /// The address the API is dialled at.
+    /// </param>
+    /// <returns>
+    /// The public address, or <paramref name="panelAddress"/> when there is no usable public host name.
+    /// </returns>
+    private static Uri ClientAddressOf(PanelServerConnection server, Uri panelAddress)
+    {
+        if (!EnhanceText.IsSendable(server.PublicHostname, EnhanceLimits.DomainMaxLength))
+        {
+            return panelAddress;
+        }
+
+        try
+        {
+            return PanelAddressOf(server with { Hostname = server.PublicHostname });
+        }
+        catch (EnhanceServerSettingException)
+        {
+            return panelAddress;
         }
     }
 }

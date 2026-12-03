@@ -119,9 +119,6 @@ public sealed class EnhanceEndpointTests
     {
         var tokens = new string?[]
         {
-            null,
-            string.Empty,
-            "   ",
             "token value",
             "token\nvalue",
             "token\uD800",
@@ -205,12 +202,57 @@ public sealed class EnhanceEndpointTests
     }
 
     /// <summary>
+    /// No token at all, an empty one and a blank one are reported as missing, not as unusable.
+    /// </summary>
+    [Fact]
+    public void Create_NoToken_IsReportedAsMissing()
+    {
+        foreach (var token in new string?[] { null, string.Empty, "   " })
+        {
+            var failure = Assert.Throws<EnhanceServerSettingException>(
+                () => EnhanceEndpoint.Create(Record(token: token)));
+
+            Assert.Equal(EnhanceServerSetting.TokenMissing, failure.Setting);
+        }
+    }
+
+    /// <summary>
+    /// The address shown to a client is the server's public host name with the saved scheme and port, while requests
+    /// still go to the API host name.
+    /// </summary>
+    [Fact]
+    public void Create_PublicHostname_IsTheClientAddressOnly()
+    {
+        var record = Record(port: 8443) with { PublicHostname = "panel.example.test" };
+
+        var endpoint = EnhanceEndpoint.Create(record);
+
+        Assert.Equal("https://panel.example.test:8443/", endpoint.ClientAddress.ToString());
+        Assert.Equal("https://enhance.example.test:8443/", endpoint.PanelAddress.ToString());
+        Assert.Equal("https://enhance.example.test:8443/api/", endpoint.ApiRoot.ToString());
+    }
+
+    /// <summary>
+    /// Without a public host name, or with one that cannot name a panel, the client is shown the API address.
+    /// </summary>
+    [Fact]
+    public void Create_NoUsablePublicHostname_ShowsTheApiAddress()
+    {
+        foreach (var name in new string?[] { null, string.Empty, "  ", "bad host", "panel/x" })
+        {
+            var endpoint = EnhanceEndpoint.Create(Record() with { PublicHostname = name });
+
+            Assert.Equal(endpoint.PanelAddress, endpoint.ClientAddress);
+        }
+    }
+
+    /// <summary>
     /// The first unusable setting is the one reported: the token before the organisation before the address.
     /// </summary>
     [Fact]
     public void Create_SeveralUnusableSettings_ReportsTheTokenFirst()
     {
-        var record = Record(host: "bad host", token: null, organisation: "acme");
+        var record = Record(host: "bad host", token: "token value", organisation: "acme");
 
         var failure = Assert.Throws<EnhanceServerSettingException>(() => EnhanceEndpoint.Create(record));
 

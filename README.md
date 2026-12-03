@@ -8,9 +8,9 @@ A provisioning plugin for [Hostpanel](https://github.com/innovayse/hostpanel) th
 separate .NET class library that references only the published `Hostpanel.Sdk` package and implements
 `IProvisioningPanelPlugin`.
 
-- Plugin id: `enhance`, type `Provisioning`, capabilities `provisioningPanel`, `provisioningPanelLogin` and `provisioningPanelPackages`, server module `enhance`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
-- Host: Hostpanel 0.9.0 or later, the first release that ships the SDK members the plugin calls (SDK 3.11.0, for `PanelServerAddress`).
+- Plugin id: `enhance`, type `Provisioning`, capabilities `provisioningPanel`, `provisioningPanelLogin`, `provisioningPanelPackages` and `provisioningPanelAccountRules`, server module `enhance`, manifest version 2.
+- SDK: `Hostpanel.Sdk` **3.19.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Host: Hostpanel 0.12.0 or later, the first release that ships Hostpanel.Sdk 3.19.0, whose members the plugin calls (`PanelServerAddress`, `PublicHostname`, `CredentialsMissing` and the account rules).
 - Target: `net8.0`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -33,7 +33,8 @@ its customer organisation.
 | Login details | `GET orgs/{id}`, `GET orgs/{id}/logins`, `GET orgs/{id}/websites` | The user name is the e-mail address of the owning login (the `ownerLoginId` of the organisation record, accepted only when it is one of the logins registered for the organisation), which is the name an Enhance login signs in with. The password is never reported, because the panel never reveals one. The domain is the first website, the server address is the one saved on the server, and the sign in address is the panel's plain address. An organisation without an owning login is refused as `Other`. |
 | List packages | `GET orgs/{id}/plans` | The plans of the organisation by name. No limit is reported, because the plan listing carries no resource limits the plugin has checked against the API description. A plan with an empty name, and a plan whose name an earlier plan already has, is left out, so the names are unique. |
 | Usage | `GET customers/{id}/subscriptions`, `GET subscriptions/{id}/bandwidth` | Disk used and the disk quota from the `diskspace` resource of the subscription (megabytes, reported in bytes), the traffic used this month in bytes, and the traffic quota from the `transfer` resource of the subscription (read in megabytes, see the assumptions below). |
-| Test connection | `GET customers?limit=1`, `GET version` | Never throws for a panel that cannot be reached. The account count is the total the panel reports for customers. |
+| Account name rules | none | The host asks them where an operator saves a name (`IProvisioningPanelAccountRulesPlugin`). A new account follows the rules of the create (user name of 1 to 64 letters, digits, hyphens, underscores or dots; a domain of dot separated labels). An existing account is looser: any name that is not blank, not too long and safe to send, because another tool may have named the organisation. No request is made. |
+| Test connection | `GET customers?limit=1`, `GET version` | A server without a token answers `CredentialsMissing`; an unusable token or a missing organisation answers `NotConfigured`. Never throws for a panel that cannot be reached. The account count is the total the panel reports for customers. |
 | Reseller level | none | The plugin makes ordinary customer organisations only. A create or a listing for the reseller level is refused as `Other` without any request, and never answered with a customer organisation in its place. |
 | List accounts | `GET customers`, `GET websites`, `GET customers/{id}/subscriptions` | Pages of 25 in reference order; the cursor is the reference of the last account of the page. Deleted customers are left out, and an account that vanished while it was read is skipped. The customer listing of Enhance takes an offset and a limit and cannot start after a key, so every page reads the whole listing of the organisation (up to 100 pages of 100 customers, and a longer listing is raised as a failure, never cut short) and cuts the page after the cursor from it. That keeps the listing complete and free of repeats while accounts come and go, at the price of one full read per page. |
 
@@ -84,6 +85,7 @@ The plugin has no settings of its own. The server record in Hostpanel supplies e
 | Server field | Meaning for this plugin |
 |---|---|
 | Host name | The name the panel answers on; the address is built from it, so the certificate is checked against it. An IPv6 address is accepted. |
+| Public host name | Optional. When saved, the sign in address shown to a client (the panel address of a create and of the login details) uses this name with the same scheme and port. Requests still go to the host name. A public name that cannot name a panel is ignored. |
 | Port | The port of the panel. Empty means the default port of the scheme. |
 | Use SSL | HTTPS when on, plain HTTP when off. With it off the access token travels in clear text, so switch it off only on a network you trust. |
 | Organisation ID | The identifier (a UUID) of the organisation whose customers the plugin manages. The host shows this field for servers of this plugin, because the manifest sets `serverAccountIdLabel`, and passes the value as `PanelServerConnection.AccountId`. |

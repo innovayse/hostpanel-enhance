@@ -42,6 +42,24 @@ public sealed class EnhanceLoginDetailsTests
     }
 
     /// <summary>
+    /// A server with a public host name shows the client that name as the sign in address, while the requests still go
+    /// to the API host name.
+    /// </summary>
+    [Fact]
+    public async Task GetLoginDetails_ServerWithAPublicHostname_ShowsThePublicAddress()
+    {
+        var customer = Harness.Panel.AddCustomer("acme01");
+        var context = new PanelAccountContext(
+            ProviderHarness.Server() with { PublicHostname = "panel.example.test" },
+            ProviderHarness.Service(customer.Id.ToString()));
+
+        var result = await Harness.Provider.GetLoginDetailsAsync(context, CancellationToken.None);
+
+        Assert.Equal(PanelOperationOutcome.Succeeded, result.Outcome);
+        Assert.Equal("https://panel.example.test/", result.Value?.LoginUrl);
+    }
+
+    /// <summary>
     /// An account the panel does not hold is not found.
     /// </summary>
     [Fact]

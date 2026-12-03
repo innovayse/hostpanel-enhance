@@ -63,16 +63,33 @@ public sealed class EnhanceConnectionTests
     }
 
     /// <summary>
-    /// A server record without a token, or with an organisation that is not an identifier, is not configured, and
-    /// nothing is sent.
+    /// A server record without a token has missing credentials, and nothing is sent.
+    /// </summary>
+    [Fact]
+    public async Task TestConnection_ServerWithoutAToken_HasMissingCredentialsAndSendsNothing()
+    {
+        foreach (var token in new string?[] { null, string.Empty, "   " })
+        {
+            var result = await Harness.Provider.TestConnectionAsync(
+                new PanelTestConnectionContext(ProviderHarness.Server(token: token)),
+                CancellationToken.None);
+
+            Assert.Equal(PanelConnectionOutcome.CredentialsMissing, result.Outcome);
+        }
+
+        Assert.Empty(Harness.Panel.Requests);
+        Assert.Equal(0, Harness.Transport.ClientsCreated);
+    }
+
+    /// <summary>
+    /// A server record with a token that cannot be sent, or with an organisation that is not an identifier, is not
+    /// configured, and nothing is sent.
     /// </summary>
     [Fact]
     public async Task TestConnection_ServerWithoutWhatThePanelNeeds_IsNotConfiguredAndSendsNothing()
     {
         var servers = new[]
         {
-            ProviderHarness.Server(token: null),
-            ProviderHarness.Server(token: string.Empty),
             ProviderHarness.Server(token: "token with space"),
             ProviderHarness.Server(token: "token\nline"),
             ProviderHarness.Server(organisation: null),
