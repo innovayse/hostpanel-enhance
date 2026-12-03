@@ -94,8 +94,8 @@ public sealed class EnhanceEndpoint
     /// The endpoint, when the record holds a usable token, organisation and address.
     /// </returns>
     /// <exception cref="EnhanceServerSettingException">
-    /// The token is missing (<see cref="EnhanceServerSetting.TokenMissing"/>) or unusable, the account id is not an organisation identifier, or the host name or the port
-    /// cannot name a panel. Nothing is sent.
+    /// The token is missing (<see cref="EnhanceServerSetting.TokenMissing"/>) or unusable, the account id is not an
+    /// organisation identifier, or the host name or the port cannot name a panel. Nothing is sent.
     /// </exception>
     public static EnhanceEndpoint Create(PanelServerConnection server)
     {

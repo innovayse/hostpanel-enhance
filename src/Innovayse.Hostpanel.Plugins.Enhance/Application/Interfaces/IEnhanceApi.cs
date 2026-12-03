@@ -20,8 +20,8 @@ namespace Innovayse.Hostpanel.Plugins.Enhance.Application.Interfaces;
 public interface IEnhanceApi
 {
     /// <summary>
-    /// Gets the address of the panel's login page to show a client: a plain address that carries no session or token, on
-    /// the server's public host name when the operator saved one.
+    /// Gets the address of the panel's login page to show a client: a plain address that carries no session or token,
+    /// on the server's public host name when the operator saved one.
     /// </summary>
     string ControlPanelUrl { get; }
 

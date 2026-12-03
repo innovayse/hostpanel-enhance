@@ -32,7 +32,8 @@ public static class EnhanceAccountNames
                 context.DomainName is null || EnhanceDomains.IsValid(context.DomainName)),
             PanelAccountNameUse.ExistingAccount => new PanelAccountNamesCheck(
                 context.Username is null || EnhanceText.IsSendable(context.Username, EnhanceLimits.UsernameMaxLength),
-                context.DomainName is null || EnhanceText.IsSendable(context.DomainName, EnhanceLimits.DomainMaxLength)),
+                context.DomainName is null
+                    || EnhanceText.IsSendable(context.DomainName, EnhanceLimits.DomainMaxLength)),
             _ => throw new ArgumentOutOfRangeException(nameof(context), context.Use, "Unknown account name use."),
         };
     }

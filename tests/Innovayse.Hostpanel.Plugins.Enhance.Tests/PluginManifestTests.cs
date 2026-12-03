@@ -70,8 +70,8 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest promises the panel, login details, package and account rule capabilities, and the entry point really implements
-    /// the interface of each.
+    /// The manifest promises the panel, login details, package and account rule capabilities, and the entry point
+    /// really implements the interface of each.
     /// </summary>
     [Fact]
     public void Manifest_PromisesTheCapabilitiesTheCodeHas()
@@ -84,11 +84,13 @@ public sealed class PluginManifestTests
                 PluginCapabilities.ProvisioningPanel,
                 PluginCapabilities.ProvisioningPanelLogin,
                 PluginCapabilities.ProvisioningPanelPackages,
+                PluginCapabilities.ProvisioningPanelAccountRules,
             },
             manifest.Capabilities.ToArray());
         Assert.True(typeof(IProvisioningPanelPlugin).IsAssignableFrom(typeof(EnhanceProvisioningProvider)));
         Assert.True(typeof(IProvisioningPanelLoginPlugin).IsAssignableFrom(typeof(EnhanceProvisioningProvider)));
         Assert.True(typeof(IProvisioningPanelPackagesPlugin).IsAssignableFrom(typeof(EnhanceProvisioningProvider)));
+        Assert.True(typeof(IProvisioningPanelAccountRulesPlugin).IsAssignableFrom(typeof(EnhanceProvisioningProvider)));
     }
 
     /// <summary>
