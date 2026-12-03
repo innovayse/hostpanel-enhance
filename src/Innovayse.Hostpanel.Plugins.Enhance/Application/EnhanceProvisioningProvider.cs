@@ -343,9 +343,10 @@ public sealed class EnhanceProvisioningProvider
     /// <inheritdoc/>
     /// <remarks>
     /// The user name is the e-mail address of the owning login, which is the name an Enhance login signs in with. The
-    /// panel never reveals a password, so there is none. The sign in address is the panel's own plain address (on the public host name when the server has one),
-    /// because the plugin has not verified a deeper sign in path (see the README). The domain is that of the first website. A
-    /// login with no e-mail address has no user name to give, which the SDK contract does not allow to be empty, so
+    /// panel never reveals a password, so there is none. The sign in address is the panel's own plain address (on the
+    /// public host name when the server has one), because the plugin has not verified a deeper sign in path (see the
+    /// README). The domain is that of the first website. A login with no e-mail address has no user name to give, which
+    /// the SDK contract does not allow to be empty, so
     /// the details are refused as <see cref="PanelRefusalReason.Other"/>.
     /// </remarks>
     public Task<ValueResult<PanelLoginDetails, PanelRefusalReason>> GetLoginDetailsAsync(
