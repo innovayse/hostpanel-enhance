@@ -6,6 +6,19 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-03
+
+### Added
+
+- The account name rules are supported (`provisioningPanelAccountRules`). The host asks them where an operator saves a user name or a primary domain, so a name the create would refuse fails at save time. A new account follows the rules of the create; an existing account only has to be non blank, short enough and safe to send. No request is made to the panel.
+- A server with a public host name (`PanelServerConnection.PublicHostname`) shows the client that name as the panel address, in the create result and the login details. Requests still go to the host name, and a public name that cannot name a panel is ignored.
+- A server without an API token is reported by the connection test as `CredentialsMissing`. A token that cannot be sent, and a missing organisation, stay `NotConfigured`.
+
+### Changed
+
+- The plugin is built on Hostpanel.Sdk 3.19.0 (`sdkPackageVersion` in the manifest). `minHostVersion` is now 0.12.0, the first host release that ships it.
+- The other items of issue 8 were settled by earlier releases (traffic quota, password change, listing page size, super administrator role, empty settings member). The rest need a generic SDK capability or a panel feature the API description does not offer, and stay open there.
+
 ## [1.3.1] - 2026-11-25
 
 ### Fixed

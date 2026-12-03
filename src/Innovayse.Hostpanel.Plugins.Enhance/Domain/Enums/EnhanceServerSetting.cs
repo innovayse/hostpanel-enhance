@@ -19,4 +19,10 @@ public enum EnhanceServerSetting
     /// The host name or the port cannot name a panel.
     /// </summary>
     Address = 3,
+
+    /// <summary>
+    /// No access token is saved at all: the field is empty or blank. A saved token that cannot be sent is
+    /// <see cref="Token"/>.
+    /// </summary>
+    TokenMissing = 4,
 }

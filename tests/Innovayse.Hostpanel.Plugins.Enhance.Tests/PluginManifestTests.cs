@@ -70,7 +70,7 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest promises the panel, login details and package capabilities, and the entry point really implements
+    /// The manifest promises the panel, login details, package and account rule capabilities, and the entry point really implements
     /// the interface of each.
     /// </summary>
     [Fact]
@@ -276,6 +276,7 @@ public sealed class PluginManifestTests
     [Fact]
     public void Manifest_MinHostVersion_IsTheFirstHostThatShipsTheSdkMembersTheCodeCalls()
     {
-        Assert.Equal("0.9.0", Load().MinHostVersion);
+        Assert.Equal("0.12.0", Load().MinHostVersion);
+        Assert.Equal("3.19.0", Load().SdkPackageVersion);
     }
 }

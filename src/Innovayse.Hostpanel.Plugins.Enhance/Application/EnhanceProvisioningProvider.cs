@@ -35,7 +35,8 @@ namespace Innovayse.Hostpanel.Plugins.Enhance.Application;
 /// </para>
 /// </remarks>
 public sealed class EnhanceProvisioningProvider
-    : ProvisioningProviderBase, IProvisioningPanelLoginPlugin, IProvisioningPanelPackagesPlugin
+    : ProvisioningProviderBase, IProvisioningPanelLoginPlugin, IProvisioningPanelPackagesPlugin,
+        IProvisioningPanelAccountRulesPlugin
 {
     /// <summary>
     /// The plugin id as declared in plugin.json.
@@ -124,6 +125,17 @@ public sealed class EnhanceProvisioningProvider
 
         var api = ApiFor(context.Server);
         return await new EnhanceAccountCreation(api, Logger, context, login).RunAsync(ct);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The rules are the ones the create applies, answered without a request (see <see cref="EnhanceAccountNames"/>).
+    /// </remarks>
+    public Task<PanelAccountNamesCheck> CheckAccountNamesAsync(
+        PanelAccountNamesContext context,
+        CancellationToken ct)
+    {
+        return Task.FromResult(EnhanceAccountNames.Check(context));
     }
 
     /// <inheritdoc/>
@@ -331,7 +343,7 @@ public sealed class EnhanceProvisioningProvider
     /// <inheritdoc/>
     /// <remarks>
     /// The user name is the e-mail address of the owning login, which is the name an Enhance login signs in with. The
-    /// panel never reveals a password, so there is none. The sign in address is the panel's own plain address, because
+    /// panel never reveals a password, so there is none. The sign in address is the panel's own plain address (on the public host name when the server has one), because
     /// the plugin has not verified a deeper sign in path (see the README). The domain is that of the first website. A
     /// login with no e-mail address has no user name to give, which the SDK contract does not allow to be empty, so
     /// the details are refused as <see cref="PanelRefusalReason.Other"/>.
@@ -540,7 +552,8 @@ public sealed class EnhanceProvisioningProvider
     /// </param>
     /// <returns>
     /// <see cref="PanelConnectionOutcome.Unreachable"/> for an address that cannot name a panel,
-    /// <see cref="PanelConnectionOutcome.NotConfigured"/> for a missing token or organisation.
+    /// <see cref="PanelConnectionOutcome.CredentialsMissing"/> for a server without a token,
+    /// <see cref="PanelConnectionOutcome.NotConfigured"/> for a token that cannot be sent or a missing organisation.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The setting is not one the plugin defines.
@@ -550,6 +563,7 @@ public sealed class EnhanceProvisioningProvider
         return setting switch
         {
             EnhanceServerSetting.Address => PanelConnectionOutcome.Unreachable,
+            EnhanceServerSetting.TokenMissing => PanelConnectionOutcome.CredentialsMissing,
             EnhanceServerSetting.Token or EnhanceServerSetting.Organisation => PanelConnectionOutcome.NotConfigured,
             _ => throw new ArgumentOutOfRangeException(nameof(setting), setting, "Unknown server setting."),
         };
